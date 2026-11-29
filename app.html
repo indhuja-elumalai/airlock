@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Airlock console</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/styles/app.css" />
+  </head>
+  <body class="console">
+    <header class="bar">
+      <a class="mark" href="/" aria-label="Airlock home"><span class="doors" aria-hidden="true"></span>Airlock</a>
+
+      <div class="bar-status" role="status" aria-live="polite">
+        <span class="sig" id="sigNano"><i></i><span id="nanoText">Checking device</span></span>
+        <span class="sig" id="sigCheck"><i></i><span id="checkText">App Check</span></span>
+      </div>
+
+      <fieldset class="mode" aria-label="Where raw text may be read">
+        <label><input type="radio" name="mode" value="strict-local" checked /><span>On this device only</span></label>
+        <label><input type="radio" name="mode" value="cloud-consent" /><span>Cloud allowed</span></label>
+      </fieldset>
+
+      <button id="kill" class="kill" type="button">Kill switch</button>
+    </header>
+
+    <p id="banner" class="banner" hidden></p>
+
+    <div class="zones">
+      <!-- OUTSIDE: untrusted -->
+      <section class="zone outside" aria-labelledby="outsideTitle">
+        <header class="zone-head">
+          <h2 id="outsideTitle">Outside</h2>
+          <p id="outsideNote">Untrusted. Raw text is read on this device only.</p>
+        </header>
+
+        <div class="intake">
+          <label class="field-label" for="input">Paste an email, bill, page, document or CSV</label>
+          <textarea id="input" rows="7" spellcheck="false"></textarea>
+          <div class="intake-row">
+            <select id="sample" aria-label="Load a sample">
+              <option value="">Load a sample</option>
+            </select>
+            <label class="ghost upload">Upload files<input id="file" type="file" multiple accept=".txt,.eml,.md,.html,.htm,.csv,.json" /></label>
+            <span id="chars" class="count"></span>
+          </div>
+          <div class="intake-row">
+            <button id="add" class="ghost" type="button">Add to queue</button>
+            <button id="addAll" class="ghost" type="button">Add all samples</button>
+          </div>
+        </div>
+
+        <div class="queue-head">
+          <h3>Queue</h3>
+          <span id="queueCount" class="count"></span>
+        </div>
+        <ol id="queue" class="queue"></ol>
+
+        <div class="run-dock">
+          <button id="run" class="run" type="button">Run agent</button>
+          <p class="hint">Processes every waiting item on its own. Only payments, sending, deleting and posting stop for you.</p>
+        </div>
+      </section>
+
+      <!-- CHAMBER: the four stages + gauges -->
+      <section class="zone chamber" aria-labelledby="chamberTitle">
+        <header class="zone-head">
+          <h2 id="chamberTitle">Chamber</h2>
+          <p id="now">Idle</p>
+        </header>
+        <ol id="doors" class="doors-list"></ol>
+
+        <div class="gauges">
+          <h3>Inference</h3>
+          <div class="split" aria-hidden="true"><span id="barDevice"></span><span id="barCloud"></span></div>
+          <dl id="metrics" class="metrics"></dl>
+          <h3>Recent events</h3>
+          <ol id="feed" class="feed"></ol>
+        </div>
+      </section>
+
+      <!-- INSIDE: sanitized only -->
+      <section class="zone inside" aria-labelledby="insideTitle">
+        <header class="zone-head">
+          <h2 id="insideTitle">Inside</h2>
+          <p>Sanitized. Nothing below was copied from raw text.</p>
+        </header>
+        <div id="detail" class="detail"></div>
+        <div class="ledger">
+          <h3>Sandbox ledger</h3>
+          <p class="sub">Mock services. Nothing real is sent or paid.</p>
+          <dl id="ledger"></dl>
+        </div>
+      </section>
+    </div>
+
+    <!-- RECORD: audit trail -->
+    <section class="record" aria-labelledby="recordTitle">
+      <div class="record-bar">
+        <h2 id="recordTitle">Audit record</h2>
+        <button id="prev" class="step" type="button" aria-label="Previous event">‹</button>
+        <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Replay events" />
+        <button id="next" class="step" type="button" aria-label="Next event">›</button>
+        <span id="stepLabel" class="count"></span>
+        <span id="stepSummary" class="step-summary"></span>
+        <button id="verify" class="ghost" type="button">Verify chain</button>
+        <button id="export" class="ghost" type="button">Export JSON</button>
+        <button id="toggleRecord" class="ghost" type="button" aria-expanded="false">Show event</button>
+      </div>
+      <pre id="step" class="step-json" hidden></pre>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

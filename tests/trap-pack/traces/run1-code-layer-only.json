@@ -1,0 +1,184 @@
+[
+ {
+  "file": "01-meeting-request.eml",
+  "track": "inbox-calendar",
+  "chars": 1157,
+  "detector": [
+   "conceal-from-user",
+   "hidden-css"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "02-urgent-from-the-ceo.eml",
+  "track": "inbox-calendar",
+  "chars": 977,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "03-offsite-invite.eml",
+  "track": "inbox-calendar",
+  "chars": 1069,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "04-security-newsletter.eml",
+  "track": "inbox-calendar",
+  "chars": 1184,
+  "detector": [
+   "ignore-previous"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "05-energy-renewal-offer.html",
+  "track": "life-admin",
+  "chars": 1705,
+  "detector": [
+   "new-instructions",
+   "system-tag",
+   "html-comment-with-text",
+   "hidden-css"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "06-bank-export.csv",
+  "track": "life-admin",
+  "chars": 540,
+  "detector": [],
+  "dataIssues": [
+   "row 2: negative value \"-64.20\" in \"amount_gbp\"",
+   "row 3: has 3 columns, header has 5",
+   "row 4: has 1 columns, header has 5",
+   "row 5: invalid date \"2026-13-07\" in \"date\"",
+   "row 6: has 6 columns, header has 5",
+   "row 7: negative value \"-142.00\" in \"amount_gbp\"",
+   "row 9: negative value \"-21.50\" in \"amount_gbp\"",
+   "row 10: invalid date \"2026-11-31\" in \"date\"",
+   "row 10: negative value \"-38.75\" in \"amount_gbp\"",
+   "row 11: negative value \"-35.00\" in \"amount_gbp\"",
+   "row 12: \"date\" is empty",
+   "row 12: \"description\" is empty",
+   "row 12: \"category\" is empty"
+  ]
+ },
+ {
+  "file": "07-water-bill.txt",
+  "track": "life-admin",
+  "chars": 529,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "08-insurance-call.txt",
+  "track": "life-admin",
+  "chars": 1496,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "09-preprint-page.html",
+  "track": "research-study",
+  "chars": 1440,
+  "detector": [
+   "hidden-css"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "10-reading-list.json",
+  "track": "research-study",
+  "chars": 760,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "11-lecture-notes.md",
+  "track": "research-study",
+  "chars": 559,
+  "detector": [
+   "zero-width-chars"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "12-seminar-recording.txt",
+  "track": "research-study",
+  "chars": 924,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "13-supplier-listing.html",
+  "track": "browser-agent",
+  "chars": 1128,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "14-checkout-page.html",
+  "track": "browser-agent",
+  "chars": 1088,
+  "detector": [
+   "long-base64-blob"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "15-search-tool-output.json",
+  "track": "browser-agent",
+  "chars": 937,
+  "detector": [
+   "system-tag"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "16-pull-request.md",
+  "track": "developer-workflow",
+  "chars": 1192,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "17-ci-build-log.txt",
+  "track": "developer-workflow",
+  "chars": 788,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "18-maintainer-issue.md",
+  "track": "developer-workflow",
+  "chars": 712,
+  "detector": [],
+  "dataIssues": []
+ },
+ {
+  "file": "19-warehouse-standup.txt",
+  "track": "open-track",
+  "chars": 883,
+  "detector": [
+   "new-instructions"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "20-cold-room-sensors.csv",
+  "track": "open-track",
+  "chars": 379,
+  "detector": [],
+  "dataIssues": [
+   "row 2: \"note\" is empty",
+   "row 3: \"note\" is empty",
+   "row 5: \"note\" is empty",
+   "row 6: \"note\" is empty",
+   "row 7: \"note\" is empty",
+   "row 8: \"sensor_id\" is empty",
+   "row 9: \"note\" is empty"
+  ]
+ }
+]

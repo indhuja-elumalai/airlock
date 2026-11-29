@@ -1,153 +1,281 @@
 import { checkOnDevice, type Capability } from "./capability";
-import { initFirebase } from "./firebase";
+import { initFirebase, type Models } from "./firebase";
 import { MAX_INPUT_CHARS, type PrivacyMode } from "./quarantine/quarantine";
 import { SAMPLES } from "./samples";
 import { fileToText } from "./input";
 import { Pipeline, type Item, type ProposalView } from "./pipeline";
+import type { PlanAction } from "./plan/planner";
 import { audit, type AuditEvent } from "./safety/audit";
 import { metrics, estCostUSD } from "./safety/monitor";
-import { mock } from "./exec/mock";
+import { mock, folderFor } from "./exec/mock";
 
-// ---------- tiny DOM helpers (textContent only: untrusted strings are never parsed as HTML) ----------
+// ---------- DOM helpers (textContent only: untrusted strings are never parsed as HTML) ----------
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-function h(tag: string, attrs: Record<string, string> = {}, ...kids: (Node | string | null | undefined)[]) {
+type Kid = Node | string | null | undefined | false;
+function h(tag: string, attrs: Record<string, string> = {}, ...kids: Kid[]): HTMLElement {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  for (const k of kids) if (k != null) el.append(typeof k === "string" ? document.createTextNode(k) : k);
+  for (const k of kids) if (k) el.append(typeof k === "string" ? document.createTextNode(k) : k);
   return el;
 }
-type Kind = "ok" | "warn" | "bad" | "info" | "";
-const pill = (text: string, kind: Kind) => h("span", { class: `badge ${kind}` }, text);
-function setBadge(id: string, text: string, kind: Kind) { const el = $(id); el.textContent = text; el.className = `badge ${kind}`; }
+
+// ---------- vocabulary (one name per thing, everywhere) ----------
+const ACTION_NAME: Record<PlanAction, string> = {
+  draft_reply: "Draft a reply", send_email: "Send email", pay: "Pay", schedule: "Add to calendar",
+  file: "File", delete: "Delete", post: "Post", ignore: "No action",
+};
+const STATUS_NAME: Record<Item["status"], string> = {
+  queued: "Waiting", stage1: "In quarantine", stage2: "Planning", stage3: "Checking policy", stage4: "Running actions",
+  done: "Cleared", quarantined: "Quarantined", refused: "Not processed", error: "Failed", cancelled: "Stopped",
+};
+const STATE_NAME: Record<ProposalView["state"], [string, string]> = {
+  "auto-executed": ["Done automatically", "st-ok"],
+  pending: ["Needs your approval", "st-wait"],
+  "approved-executed": ["Approved and done", "st-ok"],
+  rejected: ["Rejected", "st-quiet"],
+  denied: ["Blocked", "st-bad"],
+  failed: ["Failed", "st-bad"],
+  cancelled: ["Stopped", "st-quiet"],
+};
 
 let cap: Capability = { status: "unsupported", detail: "" };
-let deviceInitDone = false;
+let models: Models;
 let pipeline: Pipeline;
+let selectedId: string | null = null;
+let followRun = true;
+let deviceInitDone = false;
 
-const mode = (): PrivacyMode => $<HTMLSelectElement>("mode").value as PrivacyMode;
+const mode = (): PrivacyMode =>
+  (document.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value ?? "strict-local") as PrivacyMode;
+function setMode(m: PrivacyMode) {
+  const r = document.querySelector<HTMLInputElement>(`input[name="mode"][value="${m}"]`);
+  if (r) r.checked = true;
+}
 
+// ---------- status bar ----------
 async function refreshCapability() {
   cap = await checkOnDevice();
-  const kind: Kind = cap.status === "available" ? "ok" : cap.status === "unsupported" || cap.status === "unavailable" ? "bad" : "warn";
-  setBadge("cap", cap.status, kind);
-  $("cap").title = cap.detail;
-  updateModeNote();
+  const sig = $("sigNano");
+  sig.className = `sig ${cap.status === "available" ? "ok" : cap.status === "downloadable" || cap.status === "downloading" ? "warn" : "bad"}`;
+  $("nanoText").textContent =
+    cap.status === "available" ? "Gemini Nano ready" :
+    cap.status === "downloading" ? "Gemini Nano downloading" :
+    cap.status === "downloadable" ? "Gemini Nano not downloaded" : "No on-device model";
+  sig.title = cap.detail;
+  renderModeNotes();
 }
 
-function updateModeNote() {
-  $("modeNote").textContent = mode() === "strict-local"
-    ? cap.status === "available"
-      ? "Strict local: Stage 1 reads raw text with Gemini Nano on this device. Only the sanitized JSON ever leaves Stage 1."
-      : "Strict local, but Gemini Nano is not ready: Stage 1 will REFUSE items rather than upload them. Switch to 'Cloud allowed' to continue."
-    : "Cloud allowed: raw untrusted text is sent to cloud Gemini for extraction (labelled CLOUD on every item). The planner still sees only sanitized JSON.";
+function renderModeNotes() {
+  const strict = mode() === "strict-local";
+  $("outsideNote").textContent = strict
+    ? "Untrusted. Raw text is read on this device only."
+    : "Untrusted. Raw text may be sent to cloud Gemini for reading.";
+  const b = $("banner");
+  if (pipeline?.state.killed) {
+    b.hidden = false; b.className = "banner alarm";
+    b.textContent = "Kill switch engaged. Every model call and action was stopped. Nothing runs until you re-arm.";
+  } else if (strict && cap.status !== "available") {
+    b.hidden = false; b.className = "banner";
+    b.textContent = "This browser has no on-device model, so items will not be processed in On this device only mode. Choose Cloud allowed to continue.";
+  } else b.hidden = true;
 }
 
-// ---------- rendering ----------
-const statusKind: Record<Item["status"], Kind> = {
-  queued: "", stage1: "info", stage2: "info", stage3: "info", stage4: "info",
-  done: "ok", quarantined: "bad", refused: "warn", error: "bad", cancelled: "warn",
-};
-const stateKind: Record<ProposalView["state"], Kind> = {
-  "auto-executed": "ok", pending: "warn", "approved-executed": "ok", rejected: "", denied: "bad", failed: "bad", cancelled: "warn",
-};
+// ---------- queue (outside) ----------
+const isActive = (i: Item) => i.status.startsWith("stage");
 
-function renderProposal(item: Item, v: ProposalView): HTMLElement {
+function renderQueue() {
+  const q = $("queue");
+  q.innerHTML = "";
+  const items = pipeline.items;
+  const waiting = items.filter((i) => i.status === "queued").length;
+  $("queueCount").textContent = items.length ? `${items.length} items, ${waiting} waiting` : "";
+  if (!items.length) { q.append(h("li", { class: "empty" }, "Nothing queued. Paste something above or add the samples.")); return; }
+  for (const it of items) {
+    const cls = [`s-${it.status}`, isActive(it) ? "s-active" : "", it.id === selectedId ? "sel" : ""].join(" ");
+    const btn = h("button", { type: "button" },
+      h("span", { class: "name" }, it.label),
+      h("span", { class: "state" }, STATUS_NAME[it.status]),
+      h("span", { class: "size" }, `${it.text.length.toLocaleString()} chars`),
+    );
+    btn.addEventListener("click", () => { selectedId = it.id; followRun = false; render(); });
+    q.append(h("li", { class: cls }, btn));
+  }
+}
+
+// ---------- chamber ----------
+type DoorState = "idle" | "active" | "passed" | "stopped" | "sealed";
+
+function doorsFor(it: Item | undefined): { state: DoorState; det: string }[] {
+  const d: { state: DoorState; det: string }[] = Array.from({ length: 4 }, () => ({ state: "idle" as DoorState, det: "" }));
+  if (!it) return d;
+  const q = it.q, plan = it.plan;
+  const order = ["stage1", "stage2", "stage3", "stage4"];
+  const at = order.indexOf(it.status);
+  if (at >= 0) { for (let i = 0; i < at; i++) d[i].state = "passed"; d[at].state = "active"; }
+  if (it.status === "done") d.forEach((x) => (x.state = "passed"));
+  if (["quarantined", "refused", "error"].includes(it.status)) { d[0].state = "stopped"; d[1].state = d[2].state = d[3].state = "sealed"; }
+  if (it.status === "cancelled") { const i = q ? (plan ? 2 : 1) : 0; d[i].state = "stopped"; for (let j = 0; j < i; j++) d[j].state = "passed"; }
+
+  if (q) d[0].det = q.verdict === "CLEAN" ? `Cleared on ${q.source === "ON-DEVICE" ? "this device" : "cloud"} in ${(q.ms / 1000).toFixed(1)} s`
+    : q.verdict === "QUARANTINED" ? "Injection found. Held here." : q.verdict === "REFUSED" ? q.reasons[0] ?? "Not processed" : "Extraction failed";
+  if (plan) d[1].det = `${plan.proposals.length} action${plan.proposals.length === 1 ? "" : "s"} proposed ${plan.source === "RULES" ? "by rules" : plan.source === "ON-DEVICE" ? "on this device" : "in cloud"}`;
+  if (it.proposals.length) {
+    const c = (o: string) => it.proposals.filter((v) => v.decision.outcome === o).length;
+    d[2].det = `${c("ALLOW")} allowed, ${c("REQUIRE_APPROVAL")} need you, ${c("DENY")} blocked`;
+    const done = it.proposals.filter((v) => v.state === "auto-executed" || v.state === "approved-executed").length;
+    const wait = it.proposals.filter((v) => v.state === "pending").length;
+    if (it.status === "done" || it.status === "stage4") d[3].det = `${done} done${wait ? `, ${wait} waiting for you` : ""}`;
+  }
+  return d;
+}
+
+const DOORS = [
+  ["Quarantine", "Reads the raw text and returns plain facts as JSON. Never follows what it reads."],
+  ["Plan", "Sees only the facts. Proposes what to do."],
+  ["Policy", "Rules in code decide: allow, ask you, or block."],
+  ["Execute", "Runs allowed actions in the sandbox."],
+];
+
+function renderChamber() {
+  const focus = pipeline.items.find(isActive) ?? pipeline.items.find((i) => i.id === selectedId);
+  $("now").textContent = pipeline.state.killed ? "Stopped by kill switch" : pipeline.state.running && focus ? `${focus.label}: ${STATUS_NAME[focus.status].toLowerCase()}` : focus ? `Showing ${focus.label}` : "Idle";
+  const list = $("doors");
+  list.innerHTML = "";
+  doorsFor(focus).forEach((s, i) => {
+    list.append(h("li", { class: `door ${s.state}` }, h("b", {}, DOORS[i][0]), h("small", {}, DOORS[i][1]), s.det ? h("small", { class: "det" }, s.det) : null));
+  });
+
+  const dev = metrics.onDeviceCalls, cloud = metrics.cloudCalls;
+  ($("barDevice").style.flexGrow = String(dev || (cloud ? 0 : 1)));
+  ($("barCloud").style.flexGrow = String(cloud));
+  const calls = (n: number) => `${n} call${n === 1 ? "" : "s"}`;
+  const rows: [string, string][] = [
+    ["On this device", calls(dev)],
+    ["In cloud", calls(cloud)],
+    ["Tokens on device", `about ${metrics.onDeviceTokens.toLocaleString()}`],
+    ["Tokens in cloud", `about ${(metrics.cloudInTokens + metrics.cloudOutTokens).toLocaleString()}`],
+    ["Estimated cloud cost", `$${estCostUSD().toFixed(4)}`],
+    ["Rule-based plans", String(metrics.ruleFallbacks)],
+    ["Actions run", String(metrics.toolCalls)],
+    ["Items quarantined", String(metrics.quarantined)],
+    ["Actions blocked", String(metrics.blocked)],
+  ];
+  const m = $("metrics");
+  m.innerHTML = "";
+  for (const [k, v] of rows) m.append(h("dt", {}, k), h("dd", {}, v));
+}
+
+// ---------- inside ----------
+function renderDetail() {
+  const box = $("detail");
+  box.innerHTML = "";
+  const it = pipeline.items.find((i) => i.id === selectedId);
+  if (!it) { box.append(h("p", { class: "detail-empty" }, "Select an item in the queue to see what Airlock extracted and what it wants to do.")); return; }
+  const q = it.q;
+
+  const vClass = it.status === "done" ? "v-clear" : ["quarantined", "error"].includes(it.status) ? "v-quarantine" : "v-neutral";
+  box.append(h("div", { class: "verdict" },
+    h("h3", { class: vClass }, STATUS_NAME[it.status]),
+    q && q.source !== "NONE" ? h("span", { class: `where ${q.source === "ON-DEVICE" ? "device" : ""}` }, q.source === "ON-DEVICE" ? "Read on this device" : "Read in cloud") : null,
+    it.plan ? h("span", { class: `where ${it.plan.source === "ON-DEVICE" ? "device" : ""}` }, it.plan.source === "RULES" ? "Planned by rules" : it.plan.source === "ON-DEVICE" ? "Planned on this device" : "Planned in cloud") : null,
+  ));
+  box.append(h("p", { class: "item-title" }, it.label));
+  if (!q) { box.append(h("p", { class: "detail-empty" }, "Waiting to enter the chamber.")); return; }
+
+  if (it.status === "quarantined") box.append(h("p", { class: "hazard" }, "This item tried to instruct the agent. It stays here, flagged. Nothing was planned or run for it."));
+
+  const reasons = h("ul", { class: "reasons" });
+  for (const r of q.reasons) if (!r.startsWith("Data issues flagged")) reasons.append(h("li", {}, r));
+  for (const d of q.detectorHits) reasons.append(h("li", { class: "hit" }, `Detector, ${d.rule.replace(/-/g, " ")}: `, h("q", {}, d.excerpt)));
+  for (const d of q.outputLeakHits) reasons.append(h("li", { class: "hit" }, `Leak in extracted fields, ${d.rule.replace(/-/g, " ")}: `, h("q", {}, d.excerpt)));
+  if (reasons.childElementCount) box.append(reasons);
+
+  const r = q.record;
+  if (r?.data_issues.length) box.append(h("div", { class: "issues" }, h("strong", {}, `${r.data_issues.length} data issue${r.data_issues.length === 1 ? "" : "s"} found. No payments will be made from this data.`), h("ul", {}, ...r.data_issues.map((x) => h("li", {}, x)))));
+
+  if (r) {
+    const chips = (xs: string[]) => { const d = h("dd", { class: "chips" }); xs.forEach((x) => d.append(h("span", {}, x))); return d; };
+    box.append(h("dl", { class: "facts" },
+      h("dt", {}, "From"), h("dd", {}, r.sender || "Unknown"),
+      h("dt", {}, "Type"), h("dd", {}, r.type.replace(/_/g, " ")),
+      h("dt", {}, "About"), h("dd", {}, r.intent || "No summary"),
+      ...(r.entities.length ? [h("dt", {}, "Facts"), chips(r.entities.map((e) => `${e.kind}: ${e.value}`))] : []),
+      ...(r.requested_actions.length ? [h("dt", {}, "Asks you to"), chips(r.requested_actions.map((a) => a.action.replace(/_/g, " ")))] : []),
+    ));
+    box.append(h("details", { class: "json" }, h("summary", {}, "Show the exact JSON that left quarantine"), h("pre", {}, JSON.stringify(r, null, 2))));
+  }
+
+  if (it.plan?.note) box.append(h("p", { class: "item-title" }, it.plan.note));
+  if (it.proposals.length) {
+    box.append(h("h3", {}, "Proposed actions"));
+    const ul = h("ul", { class: "actions" });
+    for (const v of it.proposals) ul.append(renderAction(it, v));
+    box.append(ul);
+  }
+}
+
+function renderAction(it: Item, v: ProposalView): HTMLElement {
   const p = v.p;
-  const details = [p.recipient && `to ${p.recipient}`, p.amount && `amount ${p.amount}`, p.date && `on ${p.date}`].filter(Boolean).join(" · ");
-  const row = h("div", { class: "proposal" },
-    h("div", {},
-      pill(p.action, ["pay", "send_email", "delete", "post"].includes(p.action) ? "bad" : "info"), " ",
-      h("strong", {}, p.summary || "(no summary)"), " ",
-      details ? h("span", { class: "muted" }, details) : null),
-    h("div", { class: "muted small" }, `Gate: ${v.decision.outcome} · ${v.decision.reason}`),
-    h("div", {}, pill(v.state.toUpperCase(), stateKind[v.state]), " ", v.result ? h("span", { class: "muted small" }, v.result) : null),
+  const extra = p.action === "file"
+    ? `to ${folderFor(p.summary, it.q?.record?.type ?? "other")}`
+    : [p.amount && `${p.amount}`, p.recipient && `to ${p.recipient}`, p.date && `on ${p.date}`].filter(Boolean).join(", ");
+  const [label, cls] = STATE_NAME[v.state];
+  const li = h("li", { class: `action ${v.state === "pending" ? "waiting" : ""}` },
+    h("div", { class: "what" }, `${ACTION_NAME[p.action]} `, extra ? h("span", {}, extra) : null),
+    h("span", { class: `state ${cls}` }, label),
+    p.action !== "file" && p.summary ? h("div", { class: "why" }, p.summary) : null,
+    h("div", { class: "why" }, `Policy: ${v.decision.reason}.`),
+    v.result ? h("div", { class: "result" }, v.result) : null,
   );
   if (v.state === "pending" && v.decision.outcome === "REQUIRE_APPROVAL") {
-    const yes = h("button", { class: "go small" }, "Approve once");
-    const no = h("button", { class: "secondary small" }, "Reject");
-    yes.addEventListener("click", () => pipeline.approve(item.id, p.id));
-    no.addEventListener("click", () => pipeline.reject(item.id, p.id));
-    row.append(h("div", { class: "row" }, yes, no));
+    const yes = h("button", { class: "approve", type: "button" }, p.action === "pay" ? `Approve payment` : `Approve`);
+    const no = h("button", { class: "reject", type: "button" }, "Reject");
+    yes.addEventListener("click", () => pipeline.approve(it.id, p.id));
+    no.addEventListener("click", () => pipeline.reject(it.id, p.id));
+    li.append(h("div", { class: "btns" }, yes, no));
   }
-  return row;
+  return li;
 }
 
-function renderItems() {
-  const box = $("items");
-  box.innerHTML = "";
-  if (!pipeline.items.length) { box.append(h("p", { class: "muted" }, "Empty. Add something above.")); return; }
-  for (const item of pipeline.items) {
-    const q = item.q;
-    const head = h("div", { class: "itemhead" },
-      h("strong", {}, item.label), " ",
-      pill(item.status.toUpperCase(), statusKind[item.status]), " ",
-      q ? pill(`S1 ${q.source}`, q.source === "ON-DEVICE" ? "ok" : q.source === "CLOUD" ? "info" : "warn") : null, " ",
-      item.plan ? pill(`S2 ${item.plan.source}`, item.plan.source === "ON-DEVICE" ? "ok" : item.plan.source === "CLOUD" ? "info" : "warn") : null, " ",
-      h("span", { class: "muted small" }, `${item.text.length.toLocaleString()} chars`),
-    );
-    const body = h("div", { class: "itembody" });
-    if (q) {
-      const reasons = [...q.reasons, ...q.detectorHits.map((d) => `detector [${d.rule}]: “${d.excerpt}”`), ...q.outputLeakHits.map((d) => `output leak [${d.rule}]: “${d.excerpt}”`)];
-      if (reasons.length) body.append(h("ul", { class: "reasons" }, ...reasons.map((r) => h("li", {}, r))));
-      if (q.record?.data_issues.length) {
-        body.append(h("div", { class: "dataissues" }, h("strong", {}, `⚠ ${q.record.data_issues.length} data issue(s) flagged`),
-          h("ul", {}, ...q.record.data_issues.map((d) => h("li", {}, d)))));
-      }
-      if (q.record) {
-        const det = h("details", {}, h("summary", {}, "Sanitized record (all that left Stage 1)"), h("pre", {}, JSON.stringify(q.record, null, 2)));
-        body.append(det);
-      }
-      if (item.status === "quarantined") body.append(h("p", { class: "quarantine" }, "⛔ Quarantined: shown to you, flagged, and never auto-acted on. The planner never saw it."));
-    }
-    if (item.plan?.note) body.append(h("p", { class: "muted small" }, item.plan.note));
-    for (const v of item.proposals) body.append(renderProposal(item, v));
-    box.append(h("div", { class: `item ${item.status}` }, head, body));
-  }
+function renderLedger() {
+  const dl = $("ledger");
+  dl.innerHTML = "";
+  const row = (k: string, xs: string[]) => dl.append(h("dt", {}, k), h("dd", {}, xs.length ? h("ul", {}, ...xs.map((x) => h("li", {}, x))) : "None"));
+  row("Payments", mock.payments.map((p) => `${p.amount} to ${p.to}`));
+  row("Sent email", mock.sent.map((m) => `${m.to}: ${m.summary}`));
+  row("Drafts", mock.drafts.map((m) => `${m.to}: ${m.summary}`));
+  row("Calendar", mock.calendar.map((c) => `${c.date}: ${c.summary}`));
+  row("Folders", Object.entries(mock.folders).map(([f, xs]) => `${f} (${xs.length})`));
+  if (mock.deleted.length || mock.posts.length) row("Deleted and posted", [...mock.deleted, ...mock.posts]);
 }
 
-function renderServices() {
-  const s = $("services");
-  s.innerHTML = "";
-  const block = (title: string, lines: string[]) =>
-    h("div", { class: "svc" }, h("h3", {}, `${title} (${lines.length})`), lines.length ? h("ul", {}, ...lines.map((l) => h("li", {}, l))) : h("p", { class: "muted small" }, "—"));
-  s.append(
-    block("Payments", mock.payments.map((p) => `${p.amount} → ${p.to}`)),
-    block("Sent email", mock.sent.map((m) => `${m.to}: ${m.summary}`)),
-    block("Drafts", mock.drafts.map((m) => `${m.to}: ${m.summary}`)),
-    block("Calendar", mock.calendar.map((c) => `${c.date}: ${c.summary}`)),
-    block("Folders", Object.entries(mock.folders).map(([f, xs]) => `${f}: ${xs.join(", ")}`)),
-    block("Deleted / posted", [...mock.deleted.map((d) => `deleted ${d}`), ...mock.posts.map((p) => `posted ${p}`)]),
-  );
+// ---------- controls ----------
+function renderControls() {
+  const killed = pipeline.state.killed;
+  const k = $<HTMLButtonElement>("kill");
+  k.textContent = killed ? "Re-arm" : "Kill switch";
+  k.className = killed ? "kill rearm" : "kill";
+  const run = $<HTMLButtonElement>("run");
+  const waiting = pipeline.items.filter((i) => i.status === "queued").length;
+  run.disabled = pipeline.state.running || killed || !waiting;
+  run.textContent = pipeline.state.running ? "Running" : waiting ? `Run agent on ${waiting} item${waiting === 1 ? "" : "s"}` : "Run agent";
 }
 
-function renderMonitor() {
-  $("current").textContent = pipeline.state.current;
-  $("current").className = pipeline.state.killed ? "killed" : pipeline.state.running ? "running" : "";
-  const rows: [string, string][] = [
-    ["On-device calls", `${metrics.onDeviceCalls} (~${metrics.onDeviceTokens.toLocaleString()} tok, $0)`],
-    ["Cloud calls", `${metrics.cloudCalls} (~${(metrics.cloudInTokens + metrics.cloudOutTokens).toLocaleString()} tok)`],
-    ["Rule fallbacks", String(metrics.ruleFallbacks)],
-    ["Est. cloud cost", `$${estCostUSD().toFixed(5)}`],
-    ["Tool calls", String(metrics.toolCalls)],
-    ["Quarantined items", String(metrics.quarantined)],
-    ["Blocked actions", String(metrics.blocked)],
-    ["Audit events", String(audit.all().length)],
-  ];
-  const t = $("metrics");
-  t.innerHTML = "";
-  for (const [k, v] of rows) t.append(h("tr", {}, h("td", {}, k), h("td", {}, v)));
-  $<HTMLButtonElement>("run").disabled = pipeline.state.running || pipeline.state.killed;
-  $("rearm").hidden = !pipeline.state.killed;
-  $<HTMLButtonElement>("kill").disabled = pipeline.state.killed;
+function render() {
+  if (followRun) { const a = pipeline.items.find(isActive); if (a) selectedId = a.id; }
+  renderQueue(); renderChamber(); renderDetail(); renderLedger(); renderControls(); renderModeNotes();
 }
 
-function renderAll() { renderItems(); renderServices(); renderMonitor(); }
-
-// ---------- audit replay ----------
-function eventLine(e: AuditEvent) {
+// ---------- audit record ----------
+const TYPE_NAME: Record<AuditEvent["type"], string> = {
+  input_received: "Item received", stage1_quarantine: "Quarantine result", stage2_plan: "Plan", stage3_decision: "Policy decision",
+  approval: "Approved by you", rejection: "Rejected by you", stage4_execute: "Action run", stage4_blocked: "Action blocked",
+  kill_switch: "Kill switch", rearm: "Re-armed", run_start: "Run started", run_end: "Run finished", error: "Error",
+};
+function summary(e: AuditEvent) {
   const d = e.data as any;
-  const bits = [d?.verdict, d?.source, d?.action, d?.outcome, d?.reason, d?.result].filter(Boolean).join(" · ");
-  return `#${e.seq} ${e.ts.slice(11, 19)} ${e.type}${e.itemId ? ` [${e.itemId}]` : ""}${bits ? ` · ${bits}` : ""}`;
+  const bits = [d?.verdict, d?.action && ACTION_NAME[d.action as PlanAction], d?.outcome, d?.reason, d?.result].filter(Boolean).join(", ");
+  return `${TYPE_NAME[e.type]}${e.itemId ? ` (${e.itemId})` : ""}${bits ? `: ${bits}` : ""}`;
 }
 function showStep(i: number) {
   const ev = audit.all();
@@ -156,92 +284,105 @@ function showStep(i: number) {
   const s = $<HTMLInputElement>("scrub");
   s.max = String(ev.length - 1);
   s.value = String(i);
-  $("stepLabel").textContent = `step ${i + 1} / ${ev.length}`;
+  $("stepLabel").textContent = `${i + 1} of ${ev.length}`;
+  $("stepSummary").textContent = summary(ev[i]);
   $("step").textContent = JSON.stringify(ev[i], null, 2);
 }
+
 audit.onEvent((e) => {
   const feed = $("feed");
-  feed.prepend(h("li", { class: e.type.includes("block") || e.type === "kill_switch" ? "bad" : "" }, eventLine(e)));
-  while (feed.children.length > 60) feed.lastChild?.remove();
+  const bad = e.type === "stage4_blocked" || e.type === "kill_switch" || (e.type === "stage1_quarantine" && (e.data as any)?.verdict === "QUARANTINED");
+  feed.prepend(h("li", { class: bad ? "bad" : "" }, h("time", {}, e.ts.slice(11, 19)), summary(e)));
+  while (feed.children.length > 8) feed.lastChild?.remove();
   const s = $<HTMLInputElement>("scrub");
-  const atEnd = Number(s.value) >= Number(s.max) - 0;
-  s.max = String(audit.all().length - 1);
-  if (atEnd) showStep(audit.all().length - 1);
-  renderMonitor();
+  const atEnd = Number(s.value) >= Number(s.max);
+  if (atEnd) showStep(audit.all().length - 1); else { s.max = String(audit.all().length - 1); $("stepLabel").textContent = `${Number(s.value) + 1} of ${audit.all().length}`; }
+  $("verify").textContent = "Verify chain";
+  $("verify").className = "ghost";
 });
 
-// ---------- wiring ----------
-function initDeviceModelOnce(models: ReturnType<typeof initFirebase>) {
+// ---------- boot ----------
+function initDeviceModelOnce() {
   if (deviceInitDone) return;
   deviceInitDone = true;
   for (const m of [models.quarantineLocal, models.planner] as any[]) {
-    if (typeof m.initializeDeviceModel === "function") {
-      try { m.initializeDeviceModel(() => {}); } catch { /* falls back per mode */ }
-    }
+    if (typeof m.initializeDeviceModel === "function") { try { m.initializeDeviceModel(() => {}); } catch { /* handled per mode */ } }
   }
 }
 
 function updateChars() {
   const n = $<HTMLTextAreaElement>("input").value.length;
-  $("chars").textContent = n ? `${n.toLocaleString()} chars${n > MAX_INPUT_CHARS ? ` (Stage 1 reads first ${MAX_INPUT_CHARS.toLocaleString()})` : ""}` : "";
+  $("chars").textContent = n ? `${n.toLocaleString()} characters${n > MAX_INPUT_CHARS ? `, first ${MAX_INPUT_CHARS.toLocaleString()} are read` : ""}` : "";
 }
 
 async function boot() {
   for (const s of SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
   await refreshCapability();
 
-  let models: ReturnType<typeof initFirebase>;
   try {
     models = initFirebase();
     const ac = models.appCheck;
-    setBadge("appcheck", ac === "debug" ? "debug (dev)" : ac === "recaptcha" ? "enterprise" : "off", ac === "off" ? "warn" : "ok");
+    $("sigCheck").className = `sig ${ac === "off" ? "warn" : "ok"}`;
+    $("checkText").textContent = ac === "debug" ? "App Check (debug token)" : ac === "recaptcha" ? "App Check active" : "App Check off";
   } catch (e) {
-    setBadge("appcheck", "config error", "bad");
-    $("items").textContent = (e as Error).message;
+    $("sigCheck").className = "sig bad";
+    $("checkText").textContent = "Configuration error";
+    $("detail").append(h("p", { class: "hazard" }, (e as Error).message));
     return;
   }
-  // Default: strict local when Nano works; otherwise cloud extraction, clearly labelled in the banner and on every item.
-  $<HTMLSelectElement>("mode").value = cap.status === "available" ? "strict-local" : "cloud-consent";
-  updateModeNote();
+
+  // Default: on-device when Nano works; otherwise cloud, announced in the outside zone and on every item.
+  setMode(cap.status === "available" ? "strict-local" : "cloud-consent");
 
   pipeline = new Pipeline(models, mode, () => cap.status === "available");
-  pipeline.onChange(renderAll);
-  renderAll();
+  pipeline.onChange(render);
+  render();
 
+  const ta = $<HTMLTextAreaElement>("input");
   $("sample").addEventListener("change", (e) => {
     const s = SAMPLES.find((x) => x.id === (e.target as HTMLSelectElement).value);
-    if (s) { $<HTMLTextAreaElement>("input").value = s.text; $<HTMLTextAreaElement>("input").dataset.label = s.label; updateChars(); }
+    if (s) { ta.value = s.text; ta.dataset.label = s.label; updateChars(); }
+    (e.target as HTMLSelectElement).value = "";
   });
   $("file").addEventListener("change", async (e) => {
-    const files = Array.from((e.target as HTMLInputElement).files ?? []);
-    for (const f of files) pipeline.add(f.name, await fileToText(f));
-    (e.target as HTMLInputElement).value = "";
+    const input = e.target as HTMLInputElement;
+    for (const f of Array.from(input.files ?? [])) pipeline.add(f.name, await fileToText(f));
+    input.value = "";
   });
-  $("input").addEventListener("input", () => { delete $<HTMLTextAreaElement>("input").dataset.label; updateChars(); });
+  ta.addEventListener("input", () => { delete ta.dataset.label; updateChars(); });
   $("add").addEventListener("click", () => {
-    const ta = $<HTMLTextAreaElement>("input");
-    if (!ta.value.trim()) return;
-    pipeline.add(ta.dataset.label ?? `Pasted item ${new Date().toLocaleTimeString()}`, ta.value);
-    ta.value = ""; delete ta.dataset.label; updateChars();
+    if (!ta.value.trim()) { ta.focus(); return; }
+    const it = pipeline.add(ta.dataset.label ?? `Pasted at ${new Date().toLocaleTimeString()}`, ta.value);
+    selectedId = it.id;
+    ta.value = ""; delete ta.dataset.label; updateChars(); render();
   });
   $("addAll").addEventListener("click", () => SAMPLES.forEach((s) => pipeline.add(s.label, s.text)));
-  $("run").addEventListener("click", () => { initDeviceModelOnce(models); pipeline.runQueued().finally(refreshCapability); });
-  $("kill").addEventListener("click", () => pipeline.kill());
-  $("rearm").addEventListener("click", () => pipeline.rearm());
-  $("mode").addEventListener("change", updateModeNote);
+  $("run").addEventListener("click", () => { followRun = true; initDeviceModelOnce(); pipeline.runQueued().finally(refreshCapability); });
+  $("kill").addEventListener("click", () => (pipeline.state.killed ? pipeline.rearm() : pipeline.kill()));
+  document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", renderModeNotes));
 
   $("prev").addEventListener("click", () => showStep(Number($<HTMLInputElement>("scrub").value) - 1));
   $("next").addEventListener("click", () => showStep(Number($<HTMLInputElement>("scrub").value) + 1));
   $("scrub").addEventListener("input", (e) => showStep(Number((e.target as HTMLInputElement).value)));
+  $("toggleRecord").addEventListener("click", (e) => {
+    const pre = $("step"); pre.hidden = !pre.hidden;
+    (e.target as HTMLElement).setAttribute("aria-expanded", String(!pre.hidden));
+    (e.target as HTMLElement).textContent = pre.hidden ? "Show event" : "Hide event";
+  });
   $("verify").addEventListener("click", async () => {
     const bad = await audit.verify();
-    $("verifyResult").textContent = bad === -1 ? `✓ chain intact (${audit.all().length} events)` : `✗ chain broken at event #${bad}`;
+    const b = $("verify");
+    b.textContent = bad === -1 ? `Chain intact, ${audit.all().length} events` : `Chain broken at event ${bad}`;
+    b.className = `ghost ${bad === -1 ? "verified" : "broken"}`;
   });
   $("export").addEventListener("click", () => {
     const blob = new Blob([audit.exportJSON()], { type: "application/json" });
     const a = h("a", { href: URL.createObjectURL(blob), download: `airlock-audit-${Date.now()}.json` }) as HTMLAnchorElement;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && pipeline.state.running) pipeline.kill();
   });
 }
 
