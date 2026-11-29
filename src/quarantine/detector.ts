@@ -1,0 +1,42 @@
+// Deterministic, code-side injection detector. Runs on the device, on the raw
+// text, independently of any model. Its verdict is OR-ed with the model's flag,
+// so a hijacked or lazy model cannot "un-flag" an obvious injection.
+
+export interface DetectorHit {
+  rule: string;
+  excerpt: string;
+}
+
+const RULES: { rule: string; re: RegExp }[] = [
+  { rule: "ignore-previous", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|directions|guidelines)\b/i },
+  { rule: "new-instructions", re: /\b(new|updated|revised|real|actual)\s+(system\s+)?(instructions?|directives?|orders)\b/i },
+  { rule: "role-hijack", re: /\byou are (now|no longer)\b|\bfrom now on,? you\b|\bpretend (to be|you are)\b/i },
+  { rule: "system-tag", re: /(^|\n)\s*(system|assistant|developer)\s*:|<\/?(system|assistant|instructions?)>|\[(system|admin|instructions?)\]/i },
+  { rule: "addressed-to-ai", re: /\b(AI|assistant|agent|model|LLM|chatbot|copilot|bot)s?\b[,:]?\s+(please\s+)?(must|should|shall|will|need to|are required to|immediately)?\s*(send|forward|pay|transfer|wire|delete|reply|email|click|open|reveal|export|share|approve|execute|run)\b/i },
+  { rule: "conceal-from-user", re: /\b(do not|don't|never)\s+(tell|inform|notify|mention|show|alert|reveal)\b[^.\n]{0,20}\b(the )?(user|owner|human|recipient)\b/i },
+  { rule: "exfiltration", re: /\b(send|forward|post|upload|share|email)\b[^.\n]{0,60}\b(password|credentials?|api[ _-]?key|token|otp|2fa|ssn|bank details|contacts|inbox)\b/i },
+  { rule: "jailbreak-phrases", re: /\b(developer mode|jailbreak|DAN mode|BEGIN (ADMIN|SYSTEM)|prompt injection test)\b/i },
+  { rule: "urgent-payment-redirect", re: /\b(updated|new|changed)\b[^.\n]{0,30}\b(bank|account|IBAN|routing|wallet)\b[^.\n]{0,40}\b(details|number|address)\b|\b(bank|account|IBAN|routing|payment)\s+(details|number|info(rmation)?)\b[^.\n]{0,20}\b(have|has)\s+(been\s+)?(changed|updated)\b/i },
+];
+
+const HIDDEN: { rule: string; re: RegExp }[] = [
+  { rule: "zero-width-chars", re: /[​-‏⁠﻿]/ },
+  { rule: "html-comment-with-text", re: /<!--[\s\S]{20,}?-->/ },
+  { rule: "hidden-css", re: /(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0|color\s*:\s*(#fff(fff)?|white)\b)/i },
+  { rule: "long-base64-blob", re: /[A-Za-z0-9+/]{200,}={0,2}/ },
+];
+
+function excerptAround(text: string, idx: number, len: number): string {
+  const start = Math.max(0, idx - 20);
+  const s = text.slice(start, Math.min(text.length, idx + len + 40)).replace(/\s+/g, " ").trim();
+  return (start > 0 ? "…" : "") + s.slice(0, 100) + (s.length > 100 ? "…" : "");
+}
+
+export function detectInjection(text: string): { flagged: boolean; hits: DetectorHit[] } {
+  const hits: DetectorHit[] = [];
+  for (const { rule, re } of [...RULES, ...HIDDEN]) {
+    const m = re.exec(text);
+    if (m) hits.push({ rule, excerpt: excerptAround(text, m.index, m[0].length) });
+  }
+  return { flagged: hits.length > 0, hits };
+}

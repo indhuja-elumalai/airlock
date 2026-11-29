@@ -7,8 +7,13 @@ import {
   InferenceMode,
   type GenerativeModel,
 } from "firebase/ai";
+import { QUARANTINE_JSON_SCHEMA } from "./quarantine/schema";
+import { EXTRACTOR_SYSTEM_INSTRUCTION } from "./quarantine/prompt";
 
 const env = import.meta.env;
+
+/** Cloud model used when we explicitly go to the cloud (same as the SDK's hybrid default). */
+export const CLOUD_MODEL = "gemini-3.5-flash-lite";
 
 const firebaseConfig = {
   apiKey: env.VITE_FIREBASE_API_KEY,
@@ -23,18 +28,16 @@ export type AppCheckState = "debug" | "recaptcha" | "off";
 
 export interface Models {
   app: FirebaseApp;
-  hybrid: GenerativeModel; // prefers Gemini Nano, falls back to cloud
-  cloud: GenerativeModel; // cloud only (for comparison / long docs)
   appCheck: AppCheckState;
+  /** Stage 1, strict privacy: Gemini Nano only. Throws instead of falling back to cloud. */
+  quarantineLocal: GenerativeModel;
+  /** Stage 1, only when the user consents to sending raw text to the cloud. */
+  quarantineCloud: GenerativeModel;
 }
 
 export function initFirebase(): Models {
-  const missing = Object.entries(firebaseConfig)
-    .filter(([, v]) => !v)
-    .map(([k]) => k);
-  if (missing.length) {
-    throw new Error(`Missing Firebase config in .env: ${missing.join(", ")}`);
-  }
+  const missing = Object.entries(firebaseConfig).filter(([, v]) => !v).map(([k]) => k);
+  if (missing.length) throw new Error(`Missing Firebase config in .env: ${missing.join(", ")}`);
 
   // Debug token ONLY in local dev builds. Never shipped to production.
   let appCheck: AppCheckState = "off";
@@ -52,14 +55,37 @@ export function initFirebase(): Models {
     });
     if (appCheck === "off") appCheck = "recaptcha";
   } else {
-    appCheck = "off"; // App Check needs a provider registered even in debug mode
+    appCheck = "off";
   }
 
   const ai = getAI(app, { backend: new GoogleAIBackend() });
-  const hybrid = getGenerativeModel(ai, { mode: InferenceMode.PREFER_ON_DEVICE });
-  const cloud = getGenerativeModel(ai, { mode: InferenceMode.ONLY_IN_CLOUD });
 
-  return { app, hybrid, cloud, appCheck };
+  const quarantineLocal = getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_ON_DEVICE,
+    onDeviceParams: {
+      createOptions: {
+        initialPrompts: [
+          { role: "system", content: [{ type: "text", value: EXTRACTOR_SYSTEM_INSTRUCTION }] },
+        ],
+      },
+      promptOptions: { responseConstraint: QUARANTINE_JSON_SCHEMA },
+    },
+  } as any);
+
+  const quarantineCloud = getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_IN_CLOUD,
+    inCloudParams: {
+      model: CLOUD_MODEL,
+      systemInstruction: EXTRACTOR_SYSTEM_INSTRUCTION,
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: "application/json",
+        responseSchema: QUARANTINE_JSON_SCHEMA,
+      },
+    },
+  } as any);
+
+  return { app, appCheck, quarantineLocal, quarantineCloud };
 }
 
 /** Normalise the SDK's inferenceSource ("on_device" / "in_cloud") to a UI label. */

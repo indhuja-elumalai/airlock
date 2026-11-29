@@ -15,3 +15,14 @@ button:hover { filter: brightness(1.1); }
 .muted { color: #8a919c; font-size: .85rem; }
 pre { background: #0b0d11; padding: .75rem; border-radius: 6px; white-space: pre-wrap; min-height: 2.5rem; }
 #log { font-family: ui-monospace, monospace; font-size: .78rem; color: #aeb4bd; padding-left: 1.2rem; max-height: 220px; overflow: auto; }
+h3 { font-size: .85rem; color: #8a919c; margin: 1rem 0 .4rem; font-weight: 500; }
+textarea { width: 100%; box-sizing: border-box; background: #0b0d11; color: #e8eaed; border: 1px solid #262b35; border-radius: 6px; padding: .6rem; font-family: ui-monospace, monospace; font-size: .82rem; margin: .5rem 0; }
+select { background: #0b0d11; color: #e8eaed; border: 1px solid #262b35; border-radius: 6px; padding: .45rem; }
+.mode { display: block; margin-top: .5rem; }
+.file { background: #2a2f3a; border-radius: 6px; padding: .45rem .8rem; cursor: pointer; font-size: .9rem; }
+.file input { display: none; }
+button.danger { background: #b3261e; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+#reasons { font-size: .85rem; color: #c4c8cf; padding-left: 1.2rem; }
+.row { align-items: center; }
+.badge + .muted { margin-left: .4rem; }

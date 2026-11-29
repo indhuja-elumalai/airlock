@@ -3,28 +3,51 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Airlock — hello hybrid</title>
+    <title>Airlock — injection-proof local-first agent</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <main>
-      <h1>Airlock <span class="sub">hello hybrid</span></h1>
+      <h1>Airlock <span class="sub">Stage 1 · on-device quarantine</span></h1>
 
       <section class="card">
-        <h2>On-device capability</h2>
-        <p>Gemini Nano: <span id="cap" class="badge">checking…</span></p>
-        <p id="capDetail" class="muted"></p>
+        <h2>Status</h2>
+        <p>Gemini Nano: <span id="cap" class="badge">checking…</span> <span id="capDetail" class="muted"></span></p>
         <p>App Check: <span id="appcheck" class="badge">…</span></p>
+        <label class="mode">
+          Privacy mode:
+          <select id="mode">
+            <option value="strict-local">Strict local: raw text never leaves this device</option>
+            <option value="cloud-consent">Cloud allowed: send raw text to cloud Gemini (no Nano)</option>
+          </select>
+        </label>
+        <p id="modeNote" class="muted"></p>
       </section>
 
       <section class="card">
-        <h2>One hybrid call</h2>
+        <h2>Untrusted input</h2>
         <div class="row">
-          <button id="runHybrid">Run hybrid (prefer on-device)</button>
-          <button id="runCloud" class="secondary">Force cloud</button>
+          <select id="sample"><option value="">Load a sample…</option></select>
+          <label class="file">Upload file <input id="file" type="file" accept=".txt,.eml,.md,.html,.htm,.csv,.json" /></label>
         </div>
-        <p>Ran: <span id="source" class="badge">—</span> <span id="latency" class="muted"></span></p>
-        <pre id="output">(no output yet)</pre>
+        <textarea id="input" rows="12" placeholder="Paste an email, bill, web page, document or CSV…"></textarea>
+        <div class="row">
+          <button id="run">Run quarantine</button>
+          <button id="kill" class="danger" disabled>Kill switch</button>
+          <span id="chars" class="muted"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Result</h2>
+        <p>
+          Verdict: <span id="verdict" class="badge">—</span>
+          Ran: <span id="source" class="badge">—</span>
+          <span id="latency" class="muted"></span>
+        </p>
+        <ul id="reasons"></ul>
+        <h3>Sanitized record (the only thing that leaves Stage 1)</h3>
+        <pre id="record">(nothing yet)</pre>
       </section>
 
       <section class="card">
