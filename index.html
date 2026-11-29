@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Airlock — hello hybrid</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Airlock <span class="sub">hello hybrid</span></h1>
+
+      <section class="card">
+        <h2>On-device capability</h2>
+        <p>Gemini Nano: <span id="cap" class="badge">checking…</span></p>
+        <p id="capDetail" class="muted"></p>
+        <p>App Check: <span id="appcheck" class="badge">…</span></p>
+      </section>
+
+      <section class="card">
+        <h2>One hybrid call</h2>
+        <div class="row">
+          <button id="runHybrid">Run hybrid (prefer on-device)</button>
+          <button id="runCloud" class="secondary">Force cloud</button>
+        </div>
+        <p>Ran: <span id="source" class="badge">—</span> <span id="latency" class="muted"></span></p>
+        <pre id="output">(no output yet)</pre>
+      </section>
+
+      <section class="card">
+        <h2>Log</h2>
+        <ol id="log"></ol>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

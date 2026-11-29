@@ -1,0 +1,17 @@
+:root { font-family: system-ui, sans-serif; color: #e8eaed; background: #0f1115; }
+main { max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+h1 { font-size: 1.6rem; } h1 .sub { color: #8a919c; font-weight: 400; font-size: 1rem; }
+h2 { font-size: 1rem; margin: 0 0 .75rem; color: #c4c8cf; }
+.card { background: #171a21; border: 1px solid #262b35; border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.row { display: flex; gap: .5rem; margin-bottom: .75rem; }
+button { background: #3b6ef5; color: #fff; border: 0; border-radius: 6px; padding: .55rem .9rem; cursor: pointer; font-size: .9rem; }
+button.secondary { background: #2a2f3a; }
+button:hover { filter: brightness(1.1); }
+.badge { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: #2a2f3a; }
+.badge.ok { background: #144d2b; color: #7ee2a8; }
+.badge.warn { background: #4d3b14; color: #f2cf7e; }
+.badge.bad { background: #4d1a1a; color: #f29a9a; }
+.badge.info { background: #14324d; color: #8ec5f2; }
+.muted { color: #8a919c; font-size: .85rem; }
+pre { background: #0b0d11; padding: .75rem; border-radius: 6px; white-space: pre-wrap; min-height: 2.5rem; }
+#log { font-family: ui-monospace, monospace; font-size: .78rem; color: #aeb4bd; padding-left: 1.2rem; max-height: 220px; overflow: auto; }
