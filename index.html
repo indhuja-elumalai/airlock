@@ -7,54 +7,73 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <main>
-      <h1>Airlock <span class="sub">Stage 1 · on-device quarantine</span></h1>
+    <header class="topbar">
+      <div class="brand">Airlock <span class="sub">reads hostile content without being hijacked</span></div>
+      <div class="topstatus">
+        Nano <span id="cap" class="badge">…</span>
+        App Check <span id="appcheck" class="badge">…</span>
+        <select id="mode" title="Privacy mode for Stage 1">
+          <option value="strict-local">Strict local · raw text stays on device</option>
+          <option value="cloud-consent">Cloud allowed · raw text may go to cloud</option>
+        </select>
+        <button id="kill" class="danger big">■ KILL SWITCH</button>
+        <button id="rearm" class="secondary" hidden>Re-arm</button>
+      </div>
+    </header>
+    <p id="modeNote" class="modenote muted"></p>
 
-      <section class="card">
-        <h2>Status</h2>
-        <p>Gemini Nano: <span id="cap" class="badge">checking…</span> <span id="capDetail" class="muted"></span></p>
-        <p>App Check: <span id="appcheck" class="badge">…</span></p>
-        <label class="mode">
-          Privacy mode:
-          <select id="mode">
-            <option value="strict-local">Strict local: raw text never leaves this device</option>
-            <option value="cloud-consent">Cloud allowed: send raw text to cloud Gemini (no Nano)</option>
-          </select>
-        </label>
-        <p id="modeNote" class="muted"></p>
-      </section>
+    <div class="layout">
+      <main>
+        <section class="card">
+          <h2>1 · Drop untrusted input</h2>
+          <div class="row">
+            <select id="sample"><option value="">Load a sample…</option></select>
+            <label class="file">Upload file <input id="file" type="file" accept=".txt,.eml,.md,.html,.htm,.csv,.json" multiple /></label>
+            <span id="chars" class="muted"></span>
+          </div>
+          <textarea id="input" rows="8" placeholder="Paste an email, bill, web page, document or CSV…"></textarea>
+          <div class="row">
+            <button id="add">Add to inbox</button>
+            <button id="addAll" class="secondary">Add all samples</button>
+            <button id="run" class="go">▶ Run agent on inbox</button>
+          </div>
+        </section>
 
-      <section class="card">
-        <h2>Untrusted input</h2>
-        <div class="row">
-          <select id="sample"><option value="">Load a sample…</option></select>
-          <label class="file">Upload file <input id="file" type="file" accept=".txt,.eml,.md,.html,.htm,.csv,.json" /></label>
-        </div>
-        <textarea id="input" rows="12" placeholder="Paste an email, bill, web page, document or CSV…"></textarea>
-        <div class="row">
-          <button id="run">Run quarantine</button>
-          <button id="kill" class="danger" disabled>Kill switch</button>
-          <span id="chars" class="muted"></span>
-        </div>
-      </section>
+        <section class="card">
+          <h2>2 · Inbox <span class="muted">(each item: quarantine → plan → policy gate → execute)</span></h2>
+          <div id="items"><p class="muted">Empty. Add something above.</p></div>
+        </section>
 
-      <section class="card">
-        <h2>Result</h2>
-        <p>
-          Verdict: <span id="verdict" class="badge">—</span>
-          Ran: <span id="source" class="badge">—</span>
-          <span id="latency" class="muted"></span>
-        </p>
-        <ul id="reasons"></ul>
-        <h3>Sanitized record (the only thing that leaves Stage 1)</h3>
-        <pre id="record">(nothing yet)</pre>
-      </section>
+        <section class="card">
+          <h2>3 · Mock services <span class="muted">(sandbox: nothing real is sent or paid)</span></h2>
+          <div id="services" class="services"></div>
+        </section>
 
-      <section class="card">
-        <h2>Log</h2>
-        <ol id="log"></ol>
-      </section>
-    </main>
+        <section class="card">
+          <h2>4 · Audit trail <span class="muted">(hash-chained · raw text never stored)</span></h2>
+          <div class="row">
+            <button id="prev" class="secondary">◀</button>
+            <input id="scrub" type="range" min="0" max="0" value="0" />
+            <button id="next" class="secondary">▶</button>
+            <span id="stepLabel" class="muted"></span>
+          </div>
+          <pre id="step">(no events yet)</pre>
+          <div class="row">
+            <button id="verify" class="secondary">Verify chain</button>
+            <button id="export" class="secondary">Export JSON</button>
+            <span id="verifyResult" class="muted"></span>
+          </div>
+        </section>
+      </main>
+
+      <aside class="monitor card">
+        <h2>Live monitor</h2>
+        <p class="now">Now: <span id="current">idle</span></p>
+        <table id="metrics"></table>
+        <h3>Event feed</h3>
+        <ol id="feed"></ol>
+      </aside>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

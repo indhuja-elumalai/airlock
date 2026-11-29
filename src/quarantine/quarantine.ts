@@ -11,7 +11,7 @@
 import type { GenerativeModel } from "firebase/ai";
 import { detectInjection, type DetectorHit } from "./detector";
 import { validateRecord, type SanitizedRecord } from "./schema";
-import { sourceLabel } from "../firebase";
+import { sourceLabel } from "../source";
 
 export type PrivacyMode = "strict-local" | "cloud-consent";
 

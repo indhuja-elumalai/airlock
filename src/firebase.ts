@@ -9,6 +9,7 @@ import {
 } from "firebase/ai";
 import { QUARANTINE_JSON_SCHEMA } from "./quarantine/schema";
 import { EXTRACTOR_SYSTEM_INSTRUCTION } from "./quarantine/prompt";
+import { PLAN_JSON_SCHEMA, PLANNER_SYSTEM_INSTRUCTION } from "./plan/planner";
 
 const env = import.meta.env;
 
@@ -33,6 +34,8 @@ export interface Models {
   quarantineLocal: GenerativeModel;
   /** Stage 1, only when the user consents to sending raw text to the cloud. */
   quarantineCloud: GenerativeModel;
+  /** Stage 2: sees only sanitized JSON, so hybrid (on-device preferred, cloud fallback) is safe. */
+  planner: GenerativeModel;
 }
 
 export function initFirebase(): Models {
@@ -85,13 +88,28 @@ export function initFirebase(): Models {
     },
   } as any);
 
-  return { app, appCheck, quarantineLocal, quarantineCloud };
+  const planner = getGenerativeModel(ai, {
+    mode: InferenceMode.PREFER_ON_DEVICE,
+    onDeviceParams: {
+      createOptions: {
+        initialPrompts: [
+          { role: "system", content: [{ type: "text", value: PLANNER_SYSTEM_INSTRUCTION }] },
+        ],
+      },
+      promptOptions: { responseConstraint: PLAN_JSON_SCHEMA },
+    },
+    inCloudParams: {
+      model: CLOUD_MODEL,
+      systemInstruction: PLANNER_SYSTEM_INSTRUCTION,
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: "application/json",
+        responseSchema: PLAN_JSON_SCHEMA,
+      },
+    },
+  } as any);
+
+  return { app, appCheck, quarantineLocal, quarantineCloud, planner };
 }
 
-/** Normalise the SDK's inferenceSource ("on_device" / "in_cloud") to a UI label. */
-export function sourceLabel(src: unknown): "ON-DEVICE" | "CLOUD" | "UNKNOWN" {
-  const s = String(src ?? "").toLowerCase();
-  if (s.includes("device")) return "ON-DEVICE";
-  if (s.includes("cloud")) return "CLOUD";
-  return "UNKNOWN";
-}
+export { sourceLabel } from "./source";
