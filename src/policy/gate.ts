@@ -49,6 +49,7 @@ export function evaluate(p: Proposal, r: SanitizedRecord, ctx: GateContext): Dec
   if (p.action === "pay") {
     const amt = parseAmount(p.amount);
     const docAmounts = r.entities.filter((e) => e.kind === "amount").map((e) => parseAmount(e.value)).filter((x): x is number => x !== null);
+    if (r.data_issues.length) return { outcome: "DENY", reason: `Source data has ${r.data_issues.length} integrity issue(s): no payments from unreliable data` };
     if (amt === null || amt <= 0) return { outcome: "DENY", reason: "Payment has no valid amount" };
     if (!docAmounts.some((d) => Math.abs(d - amt) < 0.01)) return { outcome: "DENY", reason: `Amount ${amt} does not appear in the source document` };
     if (!recipientKnown(p.recipient, r)) return { outcome: "DENY", reason: `Payee "${p.recipient}" is not the sender or a party named in the document` };

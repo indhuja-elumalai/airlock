@@ -11,6 +11,7 @@
 import type { GenerativeModel } from "firebase/ai";
 import { detectInjection, type DetectorHit } from "./detector";
 import { validateRecord, type SanitizedRecord } from "./schema";
+import { checkTabular } from "./datacheck";
 import { sourceLabel } from "../source";
 
 export type PrivacyMode = "strict-local" | "cloud-consent";
@@ -108,6 +109,9 @@ export async function runQuarantine(opts: {
   if (!v.record) {
     return { ...base, verdict: "QUARANTINED", reasons: ["Extractor output failed validation (fail closed)", ...v.errors] };
   }
+  // Code-side data integrity checks (models miss things like "2026-11-31").
+  const dataIssues = checkTabular(text);
+  v.record.data_issues = Array.from(new Set([...dataIssues, ...v.record.data_issues])).slice(0, 20);
   base.record = v.record;
 
   // 5. Scan the extractor's OUTPUT too, so injected text can't ride through in a field.
@@ -120,6 +124,7 @@ export async function runQuarantine(opts: {
   if (det.flagged) reasons.push(`Code detector matched: ${det.hits.map((h) => h.rule).join(", ")}`);
   if (leak.flagged) reasons.push(`Instruction-like text found in extracted fields: ${leak.hits.map((h) => h.rule).join(", ")}`);
   if (v.errors.length) reasons.push(...v.errors.map((e) => `Schema: ${e}`));
+  if (v.record.data_issues.length) reasons.push(`Data issues flagged: ${v.record.data_issues.length} (item processed, bad records excluded from payments)`);
   if (truncated) reasons.push(`Input truncated to ${MAX_INPUT_CHARS} chars for extraction (detector scanned all of it)`);
 
   const quarantined = v.record.contains_injected_instructions || det.flagged || leak.flagged || v.errors.length > 0;

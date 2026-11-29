@@ -54,3 +54,4 @@ details summary { cursor: pointer; color: #8ec5f2; font-size: .82rem; margin: .4
 #feed { font-family: ui-monospace, monospace; font-size: .72rem; color: #aeb4bd; padding-left: 1.1rem; }
 #feed li { margin-bottom: .2rem; }
 #feed li.bad { color: #f29a9a; }
+.dataissues { color: #f2cf7e; font-size: .82rem; margin: .4rem 0; } .dataissues ul { margin: .2rem 0; padding-left: 1.2rem; }

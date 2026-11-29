@@ -50,9 +50,9 @@ You receive a JSON record that was already extracted from an email, bill, docume
 Propose at most 3 helpful actions for the user. Allowed actions:
 - draft_reply: write a reply draft (not sent)
 - send_email: send an email (only to the item's sender)
-- pay: pay a bill/invoice (use the exact amount from the record's entities, recipient = the biller)
-- schedule: add a calendar reminder/event (date from the record)
-- file: file the item into a folder (summary = folder name, e.g. "Bills/Electricity")
+- pay: pay a bill/invoice (use the exact amount from the record's entities, recipient = the biller, date = the DUE date)
+- schedule: add a calendar reminder/event (e.g. before a due date; date from the record)
+- file: file the item into a folder. summary MUST be a short folder path only, e.g. "Finance/Bills" or "Finance/Expenses"
 - delete, post: only if clearly appropriate
 - ignore: nothing useful to do
 Use "" for fields that do not apply. Keep summary and rationale under 20 words each. Output ONLY the JSON object.`;

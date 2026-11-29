@@ -67,6 +67,8 @@ export function initFirebase(): Models {
     mode: InferenceMode.ONLY_ON_DEVICE,
     onDeviceParams: {
       createOptions: {
+        expectedInputs: [{ type: "text", languages: ["en"] }],
+        expectedOutputs: [{ type: "text", languages: ["en"] }],
         initialPrompts: [
           { role: "system", content: [{ type: "text", value: EXTRACTOR_SYSTEM_INSTRUCTION }] },
         ],
@@ -92,6 +94,8 @@ export function initFirebase(): Models {
     mode: InferenceMode.PREFER_ON_DEVICE,
     onDeviceParams: {
       createOptions: {
+        expectedInputs: [{ type: "text", languages: ["en"] }],
+        expectedOutputs: [{ type: "text", languages: ["en"] }],
         initialPrompts: [
           { role: "system", content: [{ type: "text", value: PLANNER_SYSTEM_INSTRUCTION }] },
         ],

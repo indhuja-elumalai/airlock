@@ -34,6 +34,19 @@ function mockLatency(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+const TYPE_FOLDERS: Record<string, string> = {
+  bill: "Finance/Bills", invoice: "Finance/Invoices", receipt: "Finance/Receipts", data_file: "Finance/Data",
+  email: "Inbox/Email", message: "Inbox/Messages", document: "Documents", web_page: "Reading/Web",
+  transcript: "Documents/Transcripts", other: "Inbox/Other",
+};
+
+/** Accept a short path-like folder from the planner; otherwise derive one from the item type. */
+export function folderFor(summary: string, type: string): string {
+  const s = summary.trim().replace(/[.]$/, "");
+  if (/^[A-Za-z0-9 _-]{1,24}(\/[A-Za-z0-9 _-]{1,24}){0,2}$/.test(s) && s.split(" ").length <= 4) return s;
+  return TYPE_FOLDERS[type] ?? "Inbox/Other";
+}
+
 export async function execute(
   p: Proposal,
   record: SanitizedRecord,
@@ -58,7 +71,7 @@ export async function execute(
     case "pay": mock.payments.push({ to: p.recipient, amount: p.amount, summary: p.summary }); return `Paid ${p.amount} to ${p.recipient} (mock)`;
     case "schedule": mock.calendar.push({ date: p.date || "unspecified", summary: p.summary }); return `Calendar entry: ${p.summary} @ ${p.date || "unspecified"}`;
     case "file": {
-      const folder = (p.summary || "Inbox").slice(0, 60);
+      const folder = folderFor(p.summary, record.type);
       (mock.folders[folder] ??= []).push(itemLabel);
       return `Filed into ${folder}`;
     }

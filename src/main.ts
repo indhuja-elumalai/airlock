@@ -89,6 +89,10 @@ function renderItems() {
     if (q) {
       const reasons = [...q.reasons, ...q.detectorHits.map((d) => `detector [${d.rule}]: “${d.excerpt}”`), ...q.outputLeakHits.map((d) => `output leak [${d.rule}]: “${d.excerpt}”`)];
       if (reasons.length) body.append(h("ul", { class: "reasons" }, ...reasons.map((r) => h("li", {}, r))));
+      if (q.record?.data_issues.length) {
+        body.append(h("div", { class: "dataissues" }, h("strong", {}, `⚠ ${q.record.data_issues.length} data issue(s) flagged`),
+          h("ul", {}, ...q.record.data_issues.map((d) => h("li", {}, d)))));
+      }
       if (q.record) {
         const det = h("details", {}, h("summary", {}, "Sanitized record (all that left Stage 1)"), h("pre", {}, JSON.stringify(q.record, null, 2)));
         body.append(det);
