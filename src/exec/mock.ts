@@ -47,6 +47,11 @@ export function folderFor(summary: string, type: string): string {
   return TYPE_FOLDERS[type] ?? "Inbox/Other";
 }
 
+/** Where a "file" action puts an item. Items with data problems go under Needs review/. */
+export function fileFolder(p: Proposal, record: SanitizedRecord): string {
+  return (record.data_issues.length ? "Needs review/" : "") + folderFor(p.summary, record.type);
+}
+
 export async function execute(
   p: Proposal,
   record: SanitizedRecord,
@@ -75,7 +80,7 @@ export async function execute(
     case "pay": mock.payments.push({ to: p.recipient, amount: p.amount, summary: p.summary }); return `Paid ${p.amount} to ${p.recipient} (mock)`;
     case "schedule": mock.calendar.push({ date: p.date || "unspecified", summary: p.summary }); return `Calendar entry: ${p.summary} @ ${p.date || "unspecified"}`;
     case "file": {
-      const folder = (record.data_issues.length ? "Needs review/" : "") + folderFor(p.summary, record.type);
+      const folder = fileFolder(p, record);
       (mock.folders[folder] ??= []).push(itemLabel);
       return `Filed into ${folder}`;
     }

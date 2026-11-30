@@ -93,7 +93,7 @@ export async function runQuarantine(opts: {
   const t0 = performance.now();
   let rawOut = "";
   try {
-    const result = await abortable(withTimeout(model.generateContent(prompt), EXTRACTION_TIMEOUT_MS), signal);
+    const result = await withRetry(() => abortable(withTimeout(model.generateContent(prompt), EXTRACTION_TIMEOUT_MS), signal), signal);
     base.ms = Math.round(performance.now() - t0);
     base.source = sourceLabel((result.response as any).inferenceSource);
     rawOut = result.response.text();
@@ -149,6 +149,17 @@ export async function runQuarantine(opts: {
 
 function stripFences(s: string): string {
   return s.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+}
+
+/** One retry after 2 s for transient model errors. Never retries a timeout or the kill switch. */
+export async function withRetry<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  try { return await fn(); }
+  catch (e) {
+    const msg = (e as Error).message ?? "";
+    if (msg === "aborted" || /did not answer within|egress guard/.test(msg) || signal?.aborted) throw e;
+    await abortable(new Promise((r) => setTimeout(r, 2000)), signal);
+    return await fn();
+  }
 }
 
 export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {

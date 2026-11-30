@@ -5,7 +5,8 @@
 export type AuditType =
   | "input_received" | "stage1_quarantine" | "stage2_plan" | "stage3_decision"
   | "approval" | "rejection" | "stage4_execute" | "stage4_blocked"
-  | "kill_switch" | "rearm" | "run_start" | "run_end" | "error";
+  | "kill_switch" | "rearm" | "run_start" | "run_end" | "error"
+  | "cloud_request" | "egress_blocked" | "watch_start" | "watch_stop" | "outputs_written";
 
 export interface AuditEvent {
   seq: number;

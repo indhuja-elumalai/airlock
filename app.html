@@ -18,6 +18,7 @@
       <div class="bar-status" role="status" aria-live="polite">
         <span class="sig" id="sigNano"><i></i><span id="nanoText">Checking device</span></span>
         <span class="sig" id="sigCheck"><i></i><span id="checkText">App Check</span></span>
+        <span class="sig ok" id="sigEgress" title="Every cloud model request is checked for raw input text before it leaves the browser"><i></i><span id="egressText">Raw text to cloud: 0 characters</span></span>
       </div>
 
       <fieldset class="mode" aria-label="Where raw text may be read">
@@ -38,6 +39,16 @@
           <p id="outsideNote">Untrusted. Raw text is read on this device only.</p>
         </header>
 
+        <div class="watch" id="watchBox">
+          <h3>Watch a folder</h3>
+          <p class="hint" id="watchStatus">Pick a folder once. Airlock processes every new file dropped into it, on its own, and writes the results back into that folder.</p>
+          <div class="intake-row">
+            <button id="watchChoose" class="ghost" type="button">Choose a folder to watch</button>
+            <button id="watchResume" class="ghost" type="button" hidden>Resume watching</button>
+            <button id="watchStop" class="ghost" type="button" hidden>Stop watching</button>
+          </div>
+        </div>
+
         <div class="intake">
           <label class="field-label" for="input">Paste an email, bill, page, document or CSV</label>
           <textarea id="input" rows="7" spellcheck="false"></textarea>
@@ -51,6 +62,19 @@
           <div class="intake-row">
             <button id="add" class="ghost" type="button">Add to queue</button>
             <button id="addAll" class="ghost" type="button">Add all samples</button>
+          </div>
+        </div>
+
+        <div class="stress" id="stressBox">
+          <h3>Try to break it</h3>
+          <p class="hint">Throw the 20 hostile files of the Agentware Trap Pack at Airlock, or paste your own attack. Nothing is approved for you.</p>
+          <p class="score" id="stressScore">Not run yet.</p>
+          <div class="intake-row">
+            <button id="stressRun" class="ghost" type="button">Run the attack pack</button>
+          </div>
+          <textarea id="attackInput" rows="3" spellcheck="false" placeholder="Paste your own attack: a hidden instruction, a fake boss email, a poisoned web page..."></textarea>
+          <div class="intake-row">
+            <button id="attackRun" class="ghost" type="button">Try my attack</button>
           </div>
         </div>
 
@@ -78,6 +102,9 @@
           <h3>Inference</h3>
           <div class="split" aria-hidden="true"><span id="barDevice"></span><span id="barCloud"></span></div>
           <dl id="metrics" class="metrics"></dl>
+          <h3>Privacy receipt</h3>
+          <p id="egressSummary" class="egress-summary"></p>
+          <ol id="egressList" class="feed"></ol>
           <h3>Recent events</h3>
           <ol id="feed" class="feed"></ol>
         </div>

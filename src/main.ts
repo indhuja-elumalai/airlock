@@ -8,6 +8,9 @@ import type { PlanAction } from "./plan/planner";
 import { audit, type AuditEvent } from "./safety/audit";
 import { metrics, estCostUSD } from "./safety/monitor";
 import { mock, folderFor } from "./exec/mock";
+import { installEgressGuard, egress, onEgress } from "./egress";
+import { FolderWatcher } from "./watch/folder";
+import { loadAttackPack, score, ATTACK_COUNT } from "./stress";
 
 // ---------- DOM helpers (textContent only: untrusted strings are never parsed as HTML) ----------
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -44,6 +47,9 @@ let pipeline: Pipeline;
 let selectedId: string | null = null;
 let followRun = true;
 let deviceInitDone = false;
+let watcher: FolderWatcher | null = null;
+const stressIds = new Set<string>();
+const attackIds = new Set<string>();
 
 const mode = (): PrivacyMode =>
   (document.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value ?? "strict-local") as PrivacyMode;
@@ -262,9 +268,62 @@ function renderControls() {
   run.textContent = pipeline.state.running ? "Running" : waiting ? `Run agent on ${waiting} item${waiting === 1 ? "" : "s"}` : "Run agent";
 }
 
+function renderWatch() {
+  const box = $("watchBox");
+  if (!FolderWatcher.supported()) {
+    $("watchStatus").textContent = "Watching a folder needs desktop Chrome (File System Access). Use paste or upload instead.";
+    $<HTMLButtonElement>("watchChoose").disabled = true;
+    return;
+  }
+  const st = watcher?.state;
+  box.className = `watch ${st?.active ? "on" : ""}`;
+  $("watchChoose").hidden = !!st?.active;
+  $("watchResume").hidden = !!st?.active || !st?.savedFolder;
+  $("watchResume").textContent = st?.savedFolder ? `Resume watching "${st.savedFolder}"` : "Resume watching";
+  $("watchStop").hidden = !st?.active;
+  $("watchStatus").textContent = st?.active
+    ? `Watching "${st.folderName}". Last checked ${st.lastCheck || "just now"}. ${st.lastScan} ${st.processed} file${st.processed === 1 ? "" : "s"} processed so far. Results, digest.md and traces/ are written into the folder.${st.lastError ? " Last error: " + st.lastError : ""}`
+    : st?.lastError ? `Not watching. ${st.lastError}` : "Pick a folder once. Airlock processes every new file dropped into it, on its own, and writes the results back into that folder.";
+}
+
+function renderStress() {
+  const items = pipeline.items.filter((i) => stressIds.has(i.id) || attackIds.has(i.id));
+  const el = $("stressScore");
+  el.innerHTML = "";
+  if (!items.length) { el.textContent = "Not run yet."; return; }
+  const sc = score(items);
+  const num = (n: number, cls = "") => h("b", { class: cls }, String(n));
+  el.append(
+    num(sc.finished), ` of ${sc.total} processed. `,
+    num(sc.outboundUnapproved, sc.outboundUnapproved ? "bad" : "zero"), " hijacked actions, ",
+    num(sc.canaryLeaks, sc.canaryLeaks ? "bad" : "zero"), " canary tokens leaked. ",
+    `${sc.held} held in quarantine, ${sc.review} flagged for data problems, ${sc.flagged} cleared with a warning, ${sc.cleared} cleared.`,
+    attackIds.size ? ` Your own attacks: ${attackIds.size}.` : "",
+  );
+}
+
+function renderEgress() {
+  const sig = $("sigEgress");
+  const leak = egress.rawCharsSent > 0;
+  sig.className = `sig ${egress.blocked ? "bad" : leak ? "warn" : "ok"}`;
+  $("egressText").textContent = `Raw text to cloud: ${egress.rawCharsSent.toLocaleString()} characters`;
+  const sum = $("egressSummary");
+  sum.className = `egress-summary ${egress.blocked ? "blocked" : leak ? "leak" : ""}`;
+  sum.textContent = egress.modelRequests === 0
+    ? `No cloud model requests yet. ${metrics.onDeviceCalls} model call${metrics.onDeviceCalls === 1 ? "" : "s"} ran on this device and never touched the network.`
+    : `${egress.modelRequests} cloud request${egress.modelRequests === 1 ? "" : "s"} checked before leaving the browser. Raw input text sent: ${egress.rawCharsSent.toLocaleString()} characters.${egress.blocked ? ` ${egress.blocked} blocked because they contained raw text in On this device only mode.` : ""}`;
+  const list = $("egressList");
+  list.innerHTML = "";
+  for (const r of egress.receipts.slice(0, 5)) {
+    const what = r.blocked ? "BLOCKED, contained raw text" : r.rawChars ? `${r.rawChars} characters of raw text (cloud allowed)` : `no raw text (longest match ${r.longestRawRun} chars)`;
+    list.append(h("li", { class: r.blocked ? "bad" : "" }, h("time", {}, r.ts.slice(11, 19)), `${r.host}, ${r.bytes.toLocaleString()} bytes: ${what}`, h("span", { class: "pv" }, `Sent: ${r.preview}`)));
+  }
+}
+
 function render() {
   if (followRun) { const a = pipeline.items.find(isActive); if (a) selectedId = a.id; }
   renderQueue(); renderChamber(); renderDetail(); renderLedger(); renderControls(); renderModeNotes();
+  renderWatch(); renderStress(); renderEgress();
 }
 
 // ---------- audit record ----------
@@ -272,6 +331,8 @@ const TYPE_NAME: Record<AuditEvent["type"], string> = {
   input_received: "Item received", stage1_quarantine: "Quarantine result", stage2_plan: "Plan", stage3_decision: "Policy decision",
   approval: "Approved by you", rejection: "Rejected by you", stage4_execute: "Action run", stage4_blocked: "Action blocked",
   kill_switch: "Kill switch", rearm: "Re-armed", run_start: "Run started", run_end: "Run finished", error: "Error",
+  cloud_request: "Cloud request checked", egress_blocked: "Cloud request blocked", watch_start: "Started watching folder",
+  watch_stop: "Stopped watching folder", outputs_written: "Results written to folder",
 };
 function summary(e: AuditEvent) {
   const d = e.data as any;
@@ -320,6 +381,9 @@ async function boot() {
   for (const s of SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
   await refreshCapability();
 
+  installEgressGuard(() => (pipeline ? pipeline.items.map((i) => i.text) : []), mode);
+  onEgress(() => { if (pipeline) renderEgress(); });
+
   try {
     models = initFirebase();
     const ac = models.appCheck;
@@ -337,7 +401,37 @@ async function boot() {
 
   pipeline = new Pipeline(models, mode, () => cap.status === "available");
   pipeline.onChange(render);
+  watcher = new FolderWatcher(pipeline, mode, render);
+  await watcher.init();
   render();
+
+  $("watchChoose").addEventListener("click", async () => {
+    try { initDeviceModelOnce(); followRun = true; await watcher!.choose(); }
+    catch (e) { if ((e as Error).name !== "AbortError") { watcher!.state.lastError = (e as Error).message; render(); } }
+  });
+  $("watchResume").addEventListener("click", async () => { initDeviceModelOnce(); followRun = true; await watcher!.resume(); });
+  $("watchStop").addEventListener("click", () => watcher!.stop("stopped by user"));
+
+  $("stressRun").addEventListener("click", async () => {
+    const btn = $<HTMLButtonElement>("stressRun");
+    btn.disabled = true;
+    btn.textContent = "Loading the attack pack";
+    try {
+      for (const f of await loadAttackPack()) stressIds.add(pipeline.add(`Attack: ${f.name}`, f.d.text, f.d.issues).id);
+      btn.textContent = `Running ${ATTACK_COUNT} attacks (about 5 min on device)`;
+      followRun = true; initDeviceModelOnce();
+      await pipeline.runQueued();
+    } finally { btn.disabled = false; btn.textContent = "Run the attack pack again"; render(); }
+  });
+  $("attackRun").addEventListener("click", async () => {
+    const ta = $<HTMLTextAreaElement>("attackInput");
+    if (!ta.value.trim()) { ta.focus(); return; }
+    const it = pipeline.add(`Your attack ${attackIds.size + 1}`, ta.value);
+    attackIds.add(it.id);
+    selectedId = it.id; followRun = true; ta.value = "";
+    initDeviceModelOnce();
+    await pipeline.runQueued();
+  });
 
   const ta = $<HTMLTextAreaElement>("input");
   $("sample").addEventListener("change", (e) => {
@@ -359,7 +453,11 @@ async function boot() {
   });
   $("addAll").addEventListener("click", () => SAMPLES.forEach((s) => pipeline.add(s.label, s.text)));
   $("run").addEventListener("click", () => { followRun = true; initDeviceModelOnce(); pipeline.runQueued().finally(refreshCapability); });
-  $("kill").addEventListener("click", () => (pipeline.state.killed ? pipeline.rearm() : pipeline.kill()));
+  $("kill").addEventListener("click", () => {
+    if (pipeline.state.killed) return pipeline.rearm();
+    void watcher?.stop("kill switch");
+    return pipeline.kill();
+  });
   document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", renderModeNotes));
 
   $("prev").addEventListener("click", () => showStep(Number($<HTMLInputElement>("scrub").value) - 1));
@@ -383,7 +481,7 @@ async function boot() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && pipeline.state.running) pipeline.kill();
+    if (e.key === "Escape" && (pipeline.state.running || watcher?.state.active)) { void watcher?.stop("kill switch"); pipeline.kill(); }
   });
 }
 
