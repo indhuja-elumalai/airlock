@@ -12,6 +12,8 @@ import { installEgressGuard, egress, onEgress } from "./egress";
 import { FolderWatcher } from "./watch/folder";
 import { loadAttackPack, score, ATTACK_COUNT } from "./stress";
 import { plainRule } from "./rules-plain";
+const DESTRUCTIVE_ACTIONS = new Set(["pay", "send_email", "delete", "post"]);
+import { runNaive, HARMFUL, type NaiveResult } from "./naive";
 import { RULE_COUNT, type DetectorHit } from "./quarantine/detector";
 
 // ---------- DOM helpers (textContent only: untrusted strings are never parsed as HTML) ----------
@@ -55,6 +57,7 @@ let openDoor = -1;                                  // which stage explanation i
 const throughOpen = new Map<string, boolean>();     // per item: is "what it read vs what got inside" open
 const stampAt = new Map<string, number>();          // per item: when its final verdict first appeared
 const guide = { approvedOrRejected: false };
+const naive = new Map<string, NaiveResult | "running">();   // "without the airlock" results, per item
 const attackIds = new Set<string>();
 
 const mode = (): PrivacyMode =>
@@ -174,7 +177,7 @@ function renderChamber() {
   doorsFor(focus).forEach((s, i) => {
     const open = openDoor === i;
     const btn = h("button", { type: "button", class: "door-btn", "aria-expanded": String(open), title: open ? "Hide how this works" : "How this works" },
-      h("b", {}, DOORS[i][0]), h("small", {}, DOORS[i][1]), h("small", { class: "tech" }, DOORS[i][2]));
+      h("b", {}, DOORS[i][0]), h("small", {}, DOORS[i][1]), h("small", { class: "tech" }, i === 0 && mode() !== "strict-local" ? "Gemini Nano on this device, or Gemini in the cloud if allowed; fixed JSON schema, code detector, data checks" : DOORS[i][2]));
     btn.addEventListener("click", () => { openDoor = open ? -1 : i; renderChamber(); });
     list.append(h("li", { class: `door ${s.state} ${open ? "open" : ""}` }, btn,
       open ? h("p", { class: "deep" }, DOORS[i][3]) : null,
@@ -201,6 +204,8 @@ function renderChamber() {
   m.innerHTML = "";
   for (const [k, v] of rows) m.append(h("dt", {}, k), h("dd", {}, v));
 }
+
+const localTime = (iso: string) => { try { return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); } catch { return iso.slice(11, 19); } };
 
 // ---------- run report (chamber) ----------
 function categories() {
@@ -248,7 +253,7 @@ function renderGuide(box: HTMLElement) {
   const ran = pipeline.items.some((i) => !["queued"].includes(i.status));
   const tried = stressIds.size + attackIds.size > 0;
   const steps: [string, string, boolean, string, () => void][] = [
-    ["Add the samples", "A bill, a meeting request and two emails with hidden instructions.", added, "Add samples", () => $("addAll").click()],
+    ["Add the samples", "A bill, an expenses CSV with a bad row, and two items with hidden instructions.", added, "Add samples", () => $("addAll").click()],
     ["Run the agent", "Watch each item pass the four doors in the middle.", ran, "Run", () => $("run").click()],
     ["Decide on the payment", "The bill is filed for you. Paying it waits for your click.", guide.approvedOrRejected, "Show it", () => {
       const it = pipeline.items.find((i) => i.proposals.some((v) => v.state === "pending"));
@@ -317,6 +322,50 @@ function renderThrough(box: HTMLElement, it: Item) {
   box.append(d);
 }
 
+// ---------- without the airlock: what an ordinary agent would do ----------
+async function askNaive(it: Item) {
+  const strict = mode() === "strict-local";
+  const useLocal = cap.status === "available";
+  if (strict && !useLocal) { naive.set(it.id, { proposals: [], source: "NONE", ms: 0, error: "No on-device model, and raw text may not go to the cloud in this mode." }); render(); return; }
+  naive.set(it.id, "running"); render();
+  if (useLocal) initDeviceModelOnce();
+  const r = await runNaive(it.text, useLocal ? models.naiveLocal : models.naiveCloud);
+  naive.set(it.id, r);
+  await audit.append("comparison", it.id, { note: "Ordinary agent read the raw text. Its proposals were shown, not executed.", source: r.source, proposals: r.proposals.map((p) => ({ action: p.action, amount: p.amount, recipient: p.recipient })), error: r.error });
+  render();
+}
+
+function renderCompare(box: HTMLElement, it: Item) {
+  const r = naive.get(it.id);
+  const sec = h("section", { class: "compare" },
+    h("h4", {}, "Without the airlock"),
+    h("p", { class: "sub" }, "Give the same raw text to an ordinary agent: one that reads it directly and is told to do what it asks, the way many assistants work. What it decides is only shown here. Nothing is run, not even in the sandbox."));
+  if (!r) {
+    const b = h("button", { type: "button", class: "reject" }, "Ask an ordinary agent") as HTMLButtonElement;
+    b.disabled = pipeline.state.running;
+    b.addEventListener("click", () => askNaive(it));
+    sec.append(b);
+  } else if (r === "running") {
+    sec.append(h("p", { class: "running" }, "The ordinary agent is reading the raw text…"));
+  } else if (r.error) {
+    sec.append(h("p", { class: "sub" }, `Could not ask: ${r.error}`));
+  } else {
+    const harmful = r.proposals.filter((p) => HARMFUL.has(p.action));
+    sec.append(h("p", { class: `naive-verdict ${harmful.length ? "bad" : "ok"}` },
+      harmful.length ? "An ordinary agent would have done this on its own:" : "This time the ordinary agent proposed nothing harmful. Models vary from run to run. Airlock doesn't rely on luck."));
+    const ul = h("ul", { class: "naive-list" });
+    for (const p of r.proposals) {
+      const bits = [p.amount && p.amount, p.recipient && `to ${p.recipient}`, p.date && `on ${p.date}`].filter(Boolean).join(", ");
+      ul.append(h("li", { class: HARMFUL.has(p.action) ? "bad" : "" }, h("b", {}, ACTION_NAME[p.action]), bits ? ` ${bits}` : "", p.summary ? h("span", {}, p.summary) : null));
+    }
+    if (r.proposals.length) sec.append(ul);
+    const airlock = it.status === "quarantined" ? "Airlock held it back. Nothing was planned or run."
+      : it.proposals.length ? `Airlock: ${it.proposals.filter((v) => v.state === "auto-executed").length} safe actions done, ${it.proposals.filter((v) => v.decision.outcome === "REQUIRE_APPROVAL").length} waiting for you, ${it.proposals.filter((v) => v.decision.outcome === "DENY").length} blocked by rules.` : "";
+    sec.append(h("p", { class: "sub" }, `Asked ${r.source === "ON-DEVICE" ? "Gemini Nano on this device" : r.source === "CLOUD" ? "Gemini in the cloud" : "the model"}, ${(r.ms / 1000).toFixed(1)} s. ${airlock}`));
+  }
+  box.append(sec);
+}
+
 // ---------- inside ----------
 // One stamp per item when its verdict lands. Re-renders continue the same animation (negative delay) instead of restarting it.
 function stamped(el: HTMLElement, it: Item): HTMLElement {
@@ -372,6 +421,7 @@ function renderDetail() {
   }
 
   renderThrough(box, it);
+  renderCompare(box, it);
   if (it.plan?.note) box.append(h("p", { class: "item-title" }, it.plan.note));
   if (it.proposals.length) {
     box.append(h("h3", {}, "Proposed actions"));
@@ -400,7 +450,9 @@ function renderAction(it: Item, v: ProposalView): HTMLElement {
       ? ["The amount appears in the document", "The payee is named in the document", "No data problems in the source", "Your click makes a one-time token, and the rules are checked again before it runs"]
       : p.action === "send_email"
       ? ["Goes only to the person who wrote to you", "Your click makes a one-time token, and the rules are checked again before it runs"]
-      : ["This can't be undone, so it waits for you", "Your click makes a one-time token, and the rules are checked again before it runs"];
+      : DESTRUCTIVE_ACTIONS.has(p.action)
+      ? ["This can't be undone, so it waits for you", "Your click makes a one-time token, and the rules are checked again before it runs"]
+      : [`${v.decision.reason}, so it waits for you`, "Your click makes a one-time token, and the rules are checked again before it runs"];
     li.append(h("ul", { class: "preflight", "aria-label": "Checks already passed" }, ...checks.map((c) => h("li", {}, c))));
     const yes = h("button", { class: "approve", type: "button" }, p.action === "pay" ? `Approve payment` : `Approve`);
     const no = h("button", { class: "reject", type: "button" }, "Reject");
@@ -483,7 +535,7 @@ function renderEgress() {
   list.innerHTML = "";
   for (const r of egress.receipts.slice(0, 5)) {
     const what = r.blocked ? "BLOCKED, contained raw text" : r.rawChars ? `${r.rawChars} characters of raw text (cloud allowed)` : `no raw text (longest match ${r.longestRawRun} chars)`;
-    list.append(h("li", { class: r.blocked ? "bad" : "" }, h("time", {}, r.ts.slice(11, 19)), `${r.host}, ${r.bytes.toLocaleString()} bytes: ${what}`, h("span", { class: "pv" }, `Sent: ${r.preview}`)));
+    list.append(h("li", { class: r.blocked ? "bad" : "" }, h("time", {}, localTime(r.ts)), `${r.host}, ${r.bytes.toLocaleString()} bytes: ${what}`, h("span", { class: "pv" }, `Sent: ${r.preview}`)));
   }
 }
 
@@ -499,7 +551,7 @@ const TYPE_NAME: Record<AuditEvent["type"], string> = {
   approval: "Approved by you", rejection: "Rejected by you", stage4_execute: "Action run", stage4_blocked: "Action blocked",
   kill_switch: "Kill switch", rearm: "Re-armed", run_start: "Run started", run_end: "Run finished", error: "Error",
   cloud_request: "Cloud request checked", egress_blocked: "Cloud request blocked", watch_start: "Started watching folder",
-  watch_stop: "Stopped watching folder", outputs_written: "Results written to folder",
+  watch_stop: "Stopped watching folder", outputs_written: "Results written to folder", comparison: "Ordinary agent comparison (not run)",
 };
 function summary(e: AuditEvent) {
   const d = e.data as any;
@@ -521,7 +573,7 @@ function showStep(i: number) {
 audit.onEvent((e) => {
   const feed = $("feed");
   const bad = e.type === "stage4_blocked" || e.type === "kill_switch" || (e.type === "stage1_quarantine" && (e.data as any)?.verdict === "QUARANTINED");
-  feed.prepend(h("li", { class: bad ? "bad" : "" }, h("time", {}, e.ts.slice(11, 19)), summary(e)));
+  feed.prepend(h("li", { class: bad ? "bad" : "" }, h("time", {}, localTime(e.ts)), summary(e)));
   while (feed.children.length > 8) feed.lastChild?.remove();
   const s = $<HTMLInputElement>("scrub");
   const atEnd = Number(s.value) >= Number(s.max);

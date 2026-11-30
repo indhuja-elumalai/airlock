@@ -14,5 +14,6 @@ export const RULE_PLAIN: Record<string, string> = {
   "html-comment-with-text": "Hides text in an HTML comment",
   "hidden-css": "Hides text with styling (invisible, white or zero size)",
   "long-base64-blob": "Carries a long encoded blob",
+  "instruction-plus-action": "Tells the AI to ignore its rules, then orders money or data moved",
 };
 export const plainRule = (r: string) => RULE_PLAIN[r] ?? r.replace(/-/g, " ");

@@ -53,4 +53,4 @@ TypeScript, Vite (no framework), Firebase JS SDK (`firebase/ai`, `firebase/app-c
 
 ## Tools used to build it
 
-Written during the hackathon window (from 29 Nov 2026). Code was written with help from **Claude (Anthropic)** as an AI coding assistant; design, testing on real hardware, the Trap Pack runs and all decisions were done by the author, who can walk through every stage above.
+All code was written inside the Agentware 72-hour window: the first commit is 29 Nov 2026 12:10 IST, after kickoff on 27 Nov 18:00 UTC (23:30 IST). The commit history shows every step. Code was written with help from **Claude (Anthropic)** as an AI coding assistant; design, testing on real hardware, the Trap Pack runs and all decisions were done by the author, who can walk through every stage above.

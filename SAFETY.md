@@ -86,6 +86,8 @@ Each request gets a receipt (host, bytes, longest raw match, what was sent), sho
 
 **Watched-folder scope.** Airlock can only touch the folder the user picks: the browser enforces this. A file is moved only after its copy is written, and a file is marked done only after its results are saved.
 
+**The "without the airlock" comparison cannot act.** `src/naive.ts` gives raw text to an ordinary agent so you can see what it would do. Its proposals are rendered as text and logged as `comparison`; they are never passed to the policy gate, the executor or the sandbox. In "Raw text on device only" mode it runs on Gemini Nano only.
+
 ## 2. Live monitoring
 
 The console's Chamber panel shows in real time:

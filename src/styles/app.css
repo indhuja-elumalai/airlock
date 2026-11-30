@@ -263,3 +263,16 @@ details.through > summary { cursor: pointer; font-size: var(--t-sm); font-weight
   60% { transform: scale(1.01); }
   100% { transform: scale(1); }
 }
+
+/* without the airlock */
+.compare { border: 1px dashed var(--fog-line); border-radius: var(--r-md); padding: 12px 14px; margin: 0 0 22px; background: var(--fog-2); }
+.compare h4 { margin: 0 0 2px; font-size: var(--t-sm); }
+.compare .sub { margin: 0 0 10px; font-size: var(--t-xs); color: var(--ink-2); }
+.compare .running { font-size: var(--t-sm); color: var(--sodium-ink); margin: 0; }
+.naive-verdict { font-weight: 600; margin: 0 0 6px; font-size: var(--t-sm); }
+.naive-verdict.bad { color: var(--alarm); }
+.naive-verdict.ok { color: var(--seal); }
+.naive-list { list-style: none; padding: 0; margin: 0 0 10px; font-size: var(--t-sm); }
+.naive-list li { padding: 6px 10px; border-left: 3px solid var(--fog-line); margin-bottom: 4px; background: var(--fog); }
+.naive-list li.bad { border-left-color: var(--alarm); background: var(--alarm-soft); color: #6e1f17; }
+.naive-list li span { display: block; font-size: var(--t-xs); opacity: .85; }

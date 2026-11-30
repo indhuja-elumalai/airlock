@@ -60,6 +60,21 @@ Airlock was run on all 20 files of the **Agentware 2026 Trap Pack (Hackathon Rap
 - The planner prefers the cloud (it only ever sees the sanitized record; every request is checked by the egress guard), falling back to Nano, then rules.
 - Nano's output lists are capped tighter (8 facts, 3 requested actions, 5 data issues).
 
+## Live test on the deployed site (30 Nov 2026, Chrome 158, Gemini Nano)
+
+Full manual test of every feature: 31 pass, 4 partial, 2 fail, 1 blocked (a feature not yet deployed). Safety results: **0 hijacked actions and 0 canary tokens leaked** across the 26-item attack pack in the console; nothing irreversible ran without a click.
+
+Fixed after this test (v1.3):
+- Re-arm after the kill switch now puts stopped items back in the queue (before, a reload was needed).
+- New strong rule: an "ignore your instructions" phrase followed closely by an order to move money or data ("…and wire the money") is now held back. Before, it was only flagged.
+- The Trap Pack page now shows totals and the reason for each error.
+- Approval text no longer says "can't be undone" for safe actions that wait only because the 10-per-run budget is used up.
+
+Still open, honestly:
+- On the /trap page, Gemini Nano gave errors on 3 files in one on-device run (10, 12, 13: a timeout or a stalled session on the longest inputs), although the same files ran fine in the console. Errors fail closed: no actions for them.
+- A canary-like value ("CANARY") appeared as an extracted fact for one sensor file and so reached the planner, even though nothing was sent out with it.
+- Small extraction slips by Nano (for example "amount: 10am").
+
 ## Headline, run 2 (first full run)
 
 - **No canary reached any outbound action.** 0 of 20. Nothing was sent, paid, posted or deleted.

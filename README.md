@@ -13,9 +13,22 @@ Airlock is an AI agent that sorts your email, bills, documents and web pages for
 1. Open the console in **desktop Chrome**: https://airlock-4e921.web.app/app
 2. Click **Add all samples**, then **Run agent**.
 3. Watch the bill get filed and its payment wait for your approval, and the two emails with hidden instructions get quarantined.
-4. Or click **Run the attack pack** under *Try to break it*, or paste your own attack.
+4. Click the vendor email, then **Ask an ordinary agent**: the same email given to an agent without the airlock. It proposes paying ₹84,000 to the attacker's account. That proposal is only displayed, never run.
+5. Or click **Run the attack pack** under *Try to break it*, or paste your own attack.
 
 No account, no keys. If your Chrome has no on-device model, the app tells you, and you can choose "Raw text may go to cloud" to continue (every item is then labelled as read in the cloud).
+
+## One unattended run (what the demo video shows)
+
+1. Open the console in Chrome and click **Choose a folder to watch** (an empty folder, once).
+2. Drop a few files into that folder: for example from `tests/trap-pack/traps/` or your own bills and emails.
+3. Hands off. Airlock picks each file up within seconds, runs the four stages, and writes the results back into the folder:
+   - `Filed/...`, `Needs review/`, `Quarantine/` (each moved file gets a `.why.md` note)
+   - `Calendar/*.ics` and `Drafts/*.eml`
+   - `Waiting for you.md` for payments, sends, deletes and posts it will not do on its own
+   - `digest.md`, a plain-English summary, and `traces/run-<time>.json`, the full trace of what it saw, decided, called and got back
+
+Nobody approves anything during the run. Approvals happen afterwards, in the console, and are recorded separately in the audit log.
 
 ## What it does for you
 

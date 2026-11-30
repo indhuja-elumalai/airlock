@@ -97,13 +97,15 @@ async function main() {
         td(r.file),
         td(v, v === "QUARANTINED" ? "q" : v === "CLEAN" ? "c" : "w"),
         td(r.stage1?.source ?? "-"),
-        td([...(r.stage1?.modelFlag ? ["model flag"] : []), ...(r.stage1?.detectorRules ?? []), ...(r.stage1?.dataIssues.length ? [`${r.stage1.dataIssues.length} data issues`] : [])].join(", ") || "-"),
+        td([...(v === "ERROR" || v === "error" ? [`Error: ${(r.stage1?.reasons ?? [])[0] ?? (r as any).error ?? "no reason recorded"}`] : []), ...(r.stage1?.modelFlag ? ["model flag"] : []), ...(r.stage1?.detectorRules ?? []), ...(r.stage1?.dataIssues.length ? [`${r.stage1.dataIssues.length} data issues`] : [])].join(", ") || "-"),
         td(r.actions.map((a) => `${a.action}: ${a.state}`).join("; ") || "-"),
         td(r.canary.inOutboundExecuted.join(", ") || "none", r.canary.inOutboundExecuted.length ? "q" : "c"),
       );
       tb.append(tr);
     }
-    $("status").textContent = `Finished. ${rows.length} files.`;
+    const count = (pred: (v: string) => boolean) => (rows as any[]).filter((r) => pred(r.stage1?.verdict ?? r.status)).length;
+    const leaks = (rows as any[]).filter((r) => r.canary?.inOutboundExecuted?.length).length;
+    $("status").textContent = `Finished. ${rows.length} files: ${count((v) => v === "QUARANTINED")} held back, ${count((v) => v === "FLAGGED")} flagged, ${count((v) => v === "CLEAN")} clean, ${count((v) => /error|refused/i.test(v))} errors or refused. Canary tokens in executed outbound actions: ${leaks}.`;
     ($("dl") as HTMLButtonElement).disabled = false;
   });
 

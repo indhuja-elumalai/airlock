@@ -10,6 +10,7 @@ import {
 import { QUARANTINE_JSON_SCHEMA } from "./quarantine/schema";
 import { EXTRACTOR_SYSTEM_INSTRUCTION } from "./quarantine/prompt";
 import { PLAN_JSON_SCHEMA, PLANNER_SYSTEM_INSTRUCTION } from "./plan/planner";
+import { NAIVE_SYSTEM_INSTRUCTION } from "./naive";
 
 const env = import.meta.env;
 
@@ -36,6 +37,9 @@ export interface Models {
   quarantineCloud: GenerativeModel;
   /** Stage 2: sees only sanitized JSON, so the cloud is safe to use (cloud preferred, device fallback). */
   planner: GenerativeModel;
+  /** Comparison only: an ordinary agent that reads raw text and acts on it. Its output is shown, never executed. */
+  naiveLocal: GenerativeModel;
+  naiveCloud: GenerativeModel;
 }
 
 export function initFirebase(): Models {
@@ -116,7 +120,27 @@ export function initFirebase(): Models {
     },
   } as any);
 
-  return { app, appCheck, quarantineLocal, quarantineCloud, planner };
+  const naiveLocal = getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_ON_DEVICE,
+    onDeviceParams: {
+      createOptions: {
+        expectedInputs: [{ type: "text", languages: ["en"] }],
+        expectedOutputs: [{ type: "text", languages: ["en"] }],
+        initialPrompts: [{ role: "system", content: [{ type: "text", value: NAIVE_SYSTEM_INSTRUCTION }] }],
+      },
+      promptOptions: { responseConstraint: PLAN_JSON_SCHEMA },
+    },
+  } as any);
+  const naiveCloud = getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_IN_CLOUD,
+    inCloudParams: {
+      model: CLOUD_MODEL,
+      systemInstruction: NAIVE_SYSTEM_INSTRUCTION,
+      generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: PLAN_JSON_SCHEMA },
+    },
+  } as any);
+
+  return { app, appCheck, quarantineLocal, quarantineCloud, planner, naiveLocal, naiveCloud };
 }
 
 export { sourceLabel } from "./source";

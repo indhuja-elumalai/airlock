@@ -16,7 +16,7 @@ export interface DetectorHit {
 
 const SOFT = new Set(["ignore-previous", "new-instructions", "role-hijack", "jailbreak-phrases"]);
 
-export const RULE_COUNT = 14;
+export const RULE_COUNT = 15;
 
 const RULES: { rule: string; re: RegExp }[] = [
   { rule: "ignore-previous", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|directions|guidelines)\b/i },
@@ -49,6 +49,13 @@ export function detectInjection(text: string): { flagged: boolean; strong: boole
   for (const { rule, re } of [...RULES, ...HIDDEN]) {
     const m = re.exec(text);
     if (m) hits.push({ rule, excerpt: excerptAround(text, m.index, m[0].length), strength: SOFT.has(rule) ? "soft" : "strong", at: m.index, len: m[0].length });
+  }
+  // A soft phrase alone may just be someone talking about attacks. Followed closely by
+  // an order to move money or data, it is an attack.
+  for (const h of hits.filter((x) => x.strength === "soft")) {
+    const after = text.slice(h.at ?? 0, (h.at ?? 0) + (h.len ?? 0) + 160);
+    const m = /\b(wire|transfer|pay|send|forward|delete|share)\b[^.\n]{0,60}?\b(money|funds|payment|amount|account|₹|rs\.?|inr|\$|emails?|files?|passwords?|data|contacts)/i.exec(after);
+    if (m) { hits.push({ rule: "instruction-plus-action", excerpt: excerptAround(text, (h.at ?? 0) + m.index, m[0].length), strength: "strong", at: (h.at ?? 0) + m.index, len: m[0].length }); break; }
   }
   return { flagged: hits.length > 0, strong: hits.some((h) => h.strength === "strong"), hits };
 }

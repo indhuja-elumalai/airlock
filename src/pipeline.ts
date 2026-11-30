@@ -209,6 +209,12 @@ export class Pipeline {
 
   async rearm() {
     this.state.killed = false;
+    // Items stopped by the kill switch go back in the queue and start again from stage 1.
+    // Actions that were waiting for you wait again (old approval tokens were voided by the kill).
+    for (const i of this.items) {
+      if (i.status === "cancelled") { i.status = "queued"; i.q = undefined; i.plan = undefined; i.proposals = []; }
+      i.proposals.filter((v) => v.state === "cancelled").forEach((v) => (v.state = "pending"));
+    }
     await audit.append("rearm", null, {});
     this.setCurrent("idle");
   }
