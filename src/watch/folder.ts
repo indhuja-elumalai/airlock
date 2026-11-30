@@ -40,6 +40,7 @@ export interface WatchState {
   processed: number;
   lastError: string;
   lastScan: string;        // what the last check saw, so an empty result is explained
+  working: string;         // what is being processed right now
 }
 
 interface Done { item: Item; file: string; where: string; outputs: string[] }
@@ -70,13 +71,14 @@ async function kvGet<T>(key: string): Promise<T | null> {
 }
 
 export class FolderWatcher {
-  state: WatchState = { active: false, folderName: "", savedFolder: "", lastCheck: "", processed: 0, lastError: "", lastScan: "" };
+  state: WatchState = { active: false, folderName: "", savedFolder: "", lastCheck: "", processed: 0, lastError: "", lastScan: "", working: "" };
   private root: any = null;
   private timer: number | null = null;
   private busy = false;
   private seen: Record<string, string> = {};
   private history: Done[] = [];
   private pendingKey = "";
+  private inFlight = new Set<string>();
 
   constructor(private pipeline: Pipeline, private getMode: () => string, private onChange: () => void) {}
 
@@ -146,7 +148,8 @@ export class FolderWatcher {
           if (Date.now() - file.lastModified < SETTLE_MS) { count.settling++; continue; }
           const key = [...path, entry.name].join("/");
           const sig = `${file.size}:${file.lastModified}`;
-          if (this.seen[key] === sig) { count.done++; continue; }
+          // A file still here was not finished (finished files are moved away), unless it failed before.
+          if (this.seen[key] === `failed:${sig}` || this.inFlight.has(key)) { count.done++; continue; }
           fresh.push({ entry, parent: dir, key, file, sig });
         }
       };
@@ -167,30 +170,44 @@ export class FolderWatcher {
     }
   }
 
+  /** One file at a time: run it, write its results, and only then mark it done.
+   *  If the page closes midway, unfinished files are simply picked up again. */
   private async process(fresh: Found[]) {
     const started = new Date().toISOString();
     const startSeq = audit.all().length;
-    const batch: { item: Item; name: string; key: string; parent: any; file: File }[] = [];
-    for (const f of fresh) {
-      const d = toText(f.entry.name, decodeBytes(await f.file.arrayBuffer()));
-      batch.push({ item: this.pipeline.add(f.entry.name, d.text, d.issues), name: f.entry.name, key: f.key, parent: f.parent, file: f.file });
-      this.seen[f.key] = f.sig;
-    }
-    await this.writeJson(["_airlock"], "state.json", this.seen);
-
-    await this.pipeline.runQueued();   // unattended: quarantine, plan, policy, execute
-
+    fresh.forEach((f) => this.inFlight.add(f.key));
     const done: Done[] = [];
-    for (const b of batch) {
-      if (b.item.status === "cancelled") { delete this.seen[b.key]; continue; } // stopped by kill switch: retry after re-arm
-      done.push(await this.writeOutputs(b.item, b.name, b.file, b.parent, b.key));
+    try {
+      for (let i = 0; i < fresh.length; i++) {
+        const f = fresh[i];
+        if (this.pipeline.state.killed) break;
+        this.state.working = `Processing ${f.key} (${i + 1} of ${fresh.length}). Each file takes about 10 to 25 s on this device.`;
+        this.onChange();
+        const d = toText(f.entry.name, decodeBytes(await f.file.arrayBuffer()));
+        const item = this.pipeline.add(f.entry.name, d.text, d.issues);
+        await this.pipeline.runQueued();   // unattended: quarantine, plan, policy, execute
+        if (item.status === "cancelled" || item.status === "queued") break; // kill switch: leave the file for later
+        let res: Done;
+        try { res = await this.writeOutputs(item, f.entry.name, f.file, f.parent, f.key); }
+        catch (e) {
+          this.seen[f.key] = `failed:${f.sig}`;   // don't retry forever; the user sees the error
+          this.state.lastError = `Could not write results for ${f.key}: ${(e as Error).message}`;
+          await this.writeJson(["_airlock"], "state.json", this.seen);
+          continue;
+        }
+        done.push(res);
+        this.history.push(res);
+        this.state.processed++;
+        await this.writeJson(["_airlock"], "state.json", this.seen);
+        await this.writeDigest();
+        await this.writeWaitingIfChanged(true);
+      }
+    } finally {
+      fresh.forEach((f) => this.inFlight.delete(f.key));
+      this.state.working = "";
     }
-    await this.writeJson(["_airlock"], "state.json", this.seen);
-    this.history.push(...done);
-    this.state.processed += done.length;
+    if (!done.length) return;
     await this.writeTrace(started, startSeq, done);
-    await this.writeDigest();
-    await this.writeWaitingIfChanged(true);
     await audit.append("outputs_written", null, { folder: this.state.folderName, files: done.map((d) => ({ file: d.file, where: d.where, outputs: d.outputs })) });
   }
 
@@ -338,7 +355,7 @@ export class FolderWatcher {
     await w.write(file);
     await w.close();
     await parent.removeEntry(name);
-    delete this.seen[key];
+    this.seen[key] = "moved";
     return [...path, target].join("/");
   }
 

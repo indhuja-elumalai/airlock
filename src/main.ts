@@ -282,7 +282,7 @@ function renderWatch() {
   $("watchResume").textContent = st?.savedFolder ? `Resume watching "${st.savedFolder}"` : "Resume watching";
   $("watchStop").hidden = !st?.active;
   $("watchStatus").textContent = st?.active
-    ? `Watching "${st.folderName}". Last checked ${st.lastCheck || "just now"}. ${st.lastScan} ${st.processed} file${st.processed === 1 ? "" : "s"} processed so far. Results, digest.md and traces/ are written into the folder.${st.lastError ? " Last error: " + st.lastError : ""}`
+    ? `Watching "${st.folderName}". ${st.working ? st.working + " " : `Last checked ${st.lastCheck || "just now"}. ${st.lastScan} `}${st.processed} file${st.processed === 1 ? "" : "s"} processed so far. Results, digest.md and traces/ are written into the folder.${st.lastError ? " Last error: " + st.lastError : ""}`
     : st?.lastError ? `Not watching. ${st.lastError}` : "Pick a folder once. Airlock processes every new file dropped into it, on its own, and writes the results back into that folder.";
 }
 
