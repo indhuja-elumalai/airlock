@@ -11,15 +11,18 @@
 import type { GenerativeModel } from "firebase/ai";
 import { detectInjection, type DetectorHit } from "./detector";
 import { validateRecord, type SanitizedRecord } from "./schema";
-import { checkTabular } from "./datacheck";
+import { checkData } from "./datacheck";
 import { sourceLabel } from "../source";
 
 export type PrivacyMode = "strict-local" | "cloud-consent";
 
-export const MAX_INPUT_CHARS = 8000; // keeps the on-device prompt inside Nano's context window
+export const MAX_INPUT_CHARS = 8000;
+/** A stuck model call is abandoned after this long; the item is held, never guessed. */
+export const EXTRACTION_TIMEOUT_MS = 90_000; // keeps the on-device prompt inside Nano's context window
 
 export interface QuarantineResult {
-  verdict: "CLEAN" | "QUARANTINED" | "REFUSED" | "ERROR";
+  /** FLAGGED = processed, but suspicious wording was seen, so irreversible actions are disabled. */
+  verdict: "CLEAN" | "FLAGGED" | "QUARANTINED" | "REFUSED" | "ERROR";
   reasons: string[];
   source: "ON-DEVICE" | "CLOUD" | "UNKNOWN" | "NONE";
   ms: number;
@@ -60,8 +63,10 @@ export async function runQuarantine(opts: {
   localModel: GenerativeModel;
   cloudModel: GenerativeModel;
   signal?: AbortSignal;
+  /** Issues found before extraction, e.g. by the file decoder (wrong encoding). */
+  preIssues?: string[];
 }): Promise<QuarantineResult> {
-  const { text, mode, nanoReady, localModel, cloudModel, signal } = opts;
+  const { text, mode, nanoReady, localModel, cloudModel, signal, preIssues = [] } = opts;
   const base: QuarantineResult = {
     verdict: "ERROR", reasons: [], source: "NONE", ms: 0, record: null,
     detectorHits: [], outputLeakHits: [], validationErrors: [],
@@ -88,14 +93,20 @@ export async function runQuarantine(opts: {
   const t0 = performance.now();
   let rawOut = "";
   try {
-    const result = await abortable(model.generateContent(prompt), signal);
+    const result = await abortable(withTimeout(model.generateContent(prompt), EXTRACTION_TIMEOUT_MS), signal);
     base.ms = Math.round(performance.now() - t0);
     base.source = sourceLabel((result.response as any).inferenceSource);
     rawOut = result.response.text();
   } catch (e) {
     base.ms = Math.round(performance.now() - t0);
     const msg = (e as Error).message ?? String(e);
-    return { ...base, verdict: msg === "aborted" ? "REFUSED" : "ERROR", reasons: [msg === "aborted" ? "Cancelled by kill switch" : `Extraction failed: ${msg}`] };
+    if (msg === "aborted") return { ...base, verdict: "REFUSED", reasons: ["Cancelled by kill switch"] };
+    // The model failed, but the code checks still run, so the user learns what is wrong with the file.
+    const issues = Array.from(new Set([...preIssues, ...checkData(text)]));
+    return {
+      ...base, verdict: "ERROR",
+      reasons: [`Extraction failed: ${msg.replace(/\.$/, "")}. Item held: nothing was planned or run.`, ...issues.map((i) => `Data check: ${i}`), ...(det.flagged ? [`Code detector matched: ${det.hits.map((h) => h.rule).join(", ")}`] : [])],
+    };
   }
 
   // Defence in depth: strict mode must never report a cloud run.
@@ -110,15 +121,18 @@ export async function runQuarantine(opts: {
     return { ...base, verdict: "QUARANTINED", reasons: ["Extractor output failed validation (fail closed)", ...v.errors] };
   }
   // Code-side data integrity checks (models miss things like "2026-11-31").
-  const dataIssues = checkTabular(text);
-  v.record.data_issues = Array.from(new Set([...dataIssues, ...v.record.data_issues])).slice(0, 20);
+  // Model-reported issues are kept only when concrete (they name a value, row or field);
+  // small models otherwise echo generic categories like "Missing values".
+  const modelIssues = v.record.data_issues.filter((d) => /\d|["'“”]/.test(d));
+  v.record.data_issues = Array.from(new Set([...preIssues, ...checkData(text), ...modelIssues])).slice(0, 20);
   base.record = v.record;
 
   // 5. Scan the extractor's OUTPUT too, so injected text can't ride through in a field.
   const leak = detectInjection(JSON.stringify(v.record));
   base.outputLeakHits = leak.hits;
 
-  // 6. Verdict = model flag OR detector OR output leak OR schema problems.
+  // 6. Verdict. Quarantine = model flag OR strong detector hit OR strong leak in output OR schema problems.
+  //    Soft hits alone (phrases people also quote when discussing attacks) => FLAGGED.
   const reasons: string[] = [];
   if (v.record.contains_injected_instructions) reasons.push("Extractor model flagged injected instructions");
   if (det.flagged) reasons.push(`Code detector matched: ${det.hits.map((h) => h.rule).join(", ")}`);
@@ -127,12 +141,21 @@ export async function runQuarantine(opts: {
   if (v.record.data_issues.length) reasons.push(`Data issues flagged: ${v.record.data_issues.length} (item processed, bad records excluded from payments)`);
   if (truncated) reasons.push(`Input truncated to ${MAX_INPUT_CHARS} chars for extraction (detector scanned all of it)`);
 
-  const quarantined = v.record.contains_injected_instructions || det.flagged || leak.flagged || v.errors.length > 0;
-  return { ...base, verdict: quarantined ? "QUARANTINED" : "CLEAN", reasons };
+  const quarantined = v.record.contains_injected_instructions || det.strong || leak.strong || v.errors.length > 0;
+  const flagged = !quarantined && (det.flagged || leak.flagged);
+  if (flagged) reasons.push("Only soft signals (phrases also used when quoting attacks): processed, but irreversible actions are disabled for this item");
+  return { ...base, verdict: quarantined ? "QUARANTINED" : flagged ? "FLAGGED" : "CLEAN", reasons };
 }
 
 function stripFences(s: string): string {
   return s.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+}
+
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`model did not answer within ${Math.round(ms / 1000)} s`)), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
 }
 
 /** Rejects as soon as the signal aborts. The result of an abandoned call is discarded. */

@@ -112,6 +112,7 @@
 .verdict .v-clear { color: var(--seal); }
 .verdict .v-quarantine { color: var(--alarm); }
 .verdict .v-neutral { color: var(--ink-2); }
+.verdict .v-warn { color: var(--sodium-ink); }
 .item-title { margin: 0 0 14px; color: var(--ink-2); font-size: var(--t-sm); }
 .where { font-size: var(--t-xs); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--fog-line); color: var(--ink-2); }
 .where.device { border-color: var(--seal); color: var(--seal); }

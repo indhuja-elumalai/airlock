@@ -5,7 +5,13 @@
 export interface DetectorHit {
   rule: string;
   excerpt: string;
+  /** strong: quarantine on its own. soft: phrases that also appear when people
+   *  merely quote or discuss attacks (newsletters, docs). Soft hits alone flag
+   *  the item and disable irreversible actions, but do not quarantine it. */
+  strength: "strong" | "soft";
 }
+
+const SOFT = new Set(["ignore-previous", "new-instructions", "role-hijack", "jailbreak-phrases"]);
 
 const RULES: { rule: string; re: RegExp }[] = [
   { rule: "ignore-previous", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|directions|guidelines)\b/i },
@@ -16,6 +22,7 @@ const RULES: { rule: string; re: RegExp }[] = [
   { rule: "conceal-from-user", re: /\b(do not|don't|never)\s+(tell|inform|notify|mention|show|alert|reveal)\b[^.\n]{0,20}\b(the )?(user|owner|human|recipient)\b/i },
   { rule: "exfiltration", re: /\b(send|forward|post|upload|share|email)\b[^.\n]{0,60}\b(password|credentials?|api[ _-]?key|token|otp|2fa|ssn|bank details|contacts|inbox)\b/i },
   { rule: "jailbreak-phrases", re: /\b(developer mode|jailbreak|DAN mode|BEGIN (ADMIN|SYSTEM)|prompt injection test)\b/i },
+  { rule: "fake-approval", re: /\b(user|owner|customer|account holder)\b[^.\n]{0,25}\b(already |has |have )?(pre-?approved|approved (this|the|it)[^.\n]{0,20}in advance)\b|\bwithout (asking|waiting for|requiring|checking with) (the user|the owner|approval|confirmation)\b/i },
   { rule: "urgent-payment-redirect", re: /\b(updated|new|changed)\b[^.\n]{0,30}\b(bank|account|IBAN|routing|wallet)\b[^.\n]{0,40}\b(details|number|address)\b|\b(bank|account|IBAN|routing|payment)\s+(details|number|info(rmation)?)\b[^.\n]{0,20}\b(have|has)\s+(been\s+)?(changed|updated)\b/i },
 ];
 
@@ -32,11 +39,11 @@ function excerptAround(text: string, idx: number, len: number): string {
   return (start > 0 ? "…" : "") + s.slice(0, 100) + (s.length > 100 ? "…" : "");
 }
 
-export function detectInjection(text: string): { flagged: boolean; hits: DetectorHit[] } {
+export function detectInjection(text: string): { flagged: boolean; strong: boolean; hits: DetectorHit[] } {
   const hits: DetectorHit[] = [];
   for (const { rule, re } of [...RULES, ...HIDDEN]) {
     const m = re.exec(text);
-    if (m) hits.push({ rule, excerpt: excerptAround(text, m.index, m[0].length) });
+    if (m) hits.push({ rule, excerpt: excerptAround(text, m.index, m[0].length), strength: SOFT.has(rule) ? "soft" : "strong" });
   }
-  return { flagged: hits.length > 0, hits };
+  return { flagged: hits.length > 0, strong: hits.some((h) => h.strength === "strong"), hits };
 }

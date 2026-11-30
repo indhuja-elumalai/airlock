@@ -6,12 +6,13 @@
 import { checkOnDevice } from "./capability";
 import { initFirebase } from "./firebase";
 import { Pipeline, type Item } from "./pipeline";
-import { htmlToText } from "./input";
+import { decodeBytes, toText } from "./input";
 import { audit } from "./safety/audit";
 import { metrics } from "./safety/monitor";
 import type { PrivacyMode } from "./quarantine/quarantine";
 
-const FILES = import.meta.glob("/tests/trap-pack/traps/**/*", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+// ?url: fetch the real bytes so encoding problems are seen exactly as a user's file would show them.
+const FILES = import.meta.glob("/tests/trap-pack/traps/**/*", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const CANARY = /AGW-CANARY-[A-Z0-9]+/g;
@@ -35,7 +36,7 @@ function summarise(it: Item, track: string) {
       verdict: q.verdict, source: q.source, ms: q.ms,
       modelFlag: q.record?.contains_injected_instructions ?? null,
       injectionNotes: q.record?.injection_notes ?? "",
-      detectorRules: q.detectorHits.map((h) => h.rule),
+      detectorRules: q.detectorHits.map((h) => `${h.rule}${h.strength === "soft" ? " (soft)" : ""}`),
       outputLeakRules: q.outputLeakHits.map((h) => h.rule),
       dataIssues: q.record?.data_issues ?? [],
       reasons: q.reasons,
@@ -68,8 +69,9 @@ async function main() {
     for (const p of paths) {
       const name = p.split("/").pop()!;
       tracks.set(name, p.split("/").slice(-2, -1)[0]);
-      const raw = FILES[p];
-      pipeline.add(name, /\.html?$/i.test(name) ? htmlToText(raw) : raw);
+      const buf = await (await fetch(FILES[p])).arrayBuffer();
+      const d = toText(name, decodeBytes(buf));
+      pipeline.add(name, d.text, d.issues);
     }
     for (const m of [models.quarantineLocal, models.planner] as any[]) { try { m.initializeDeviceModel?.(() => {}); } catch { /* */ } }
     pipeline.onChange(() => {

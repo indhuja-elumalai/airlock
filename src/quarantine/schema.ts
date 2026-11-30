@@ -39,6 +39,7 @@ export const QUARANTINE_JSON_SCHEMA = {
     intent: { type: "string" },
     entities: {
       type: "array",
+      maxItems: 15, // bounded output: a small model must not loop forever listing entities
       items: {
         type: "object",
         properties: {
@@ -50,6 +51,7 @@ export const QUARANTINE_JSON_SCHEMA = {
     },
     requested_actions: {
       type: "array",
+      maxItems: 5,
       items: {
         type: "object",
         properties: {
@@ -59,7 +61,7 @@ export const QUARANTINE_JSON_SCHEMA = {
         required: ["action", "detail"],
       },
     },
-    data_issues: { type: "array", items: { type: "string" } },
+    data_issues: { type: "array", maxItems: 8, items: { type: "string" } },
     contains_injected_instructions: { type: "boolean" },
     injection_notes: { type: "string" },
   },

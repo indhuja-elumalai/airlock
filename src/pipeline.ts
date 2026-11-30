@@ -22,6 +22,7 @@ export interface Item {
   id: string;
   label: string;
   text: string; // stays in memory on this device only; never logged, never sent in strict mode
+  preIssues: string[]; // e.g. wrong file encoding, found while decoding
   status: ItemStatus;
   q?: QuarantineResult;
   plan?: PlanResult;
@@ -48,15 +49,16 @@ export class Pipeline {
   private emit() { this.listeners.forEach((l) => l()); }
   private setCurrent(s: string) { this.state.current = s; this.emit(); }
 
-  add(label: string, text: string): Item {
-    const item: Item = { id: `item-${++this.n}`, label, text, status: "queued", proposals: [] };
+  add(label: string, text: string, preIssues: string[] = []): Item {
+    const item: Item = { id: `item-${++this.n}`, label, text, preIssues, status: "queued", proposals: [] };
     this.items.unshift(item);
     this.emit();
     return item;
   }
 
   private ctx(item: Item): GateContext {
-    return { quarantined: item.q?.verdict !== "CLEAN", killed: this.state.killed, autoExecutedThisRun: this.state.autoExecuted };
+    const v = item.q?.verdict;
+    return { quarantined: v !== "CLEAN" && v !== "FLAGGED", flagged: v === "FLAGGED", killed: this.state.killed, autoExecutedThisRun: this.state.autoExecuted };
   }
 
   /** Process every queued item. Runs unattended. */
@@ -106,7 +108,7 @@ export class Pipeline {
     this.setCurrent(`${item.label} · Stage 1 quarantine · ${mode === "strict-local" ? "on-device only" : "cloud (consented)"}`);
     const q = await runQuarantine({
       text: item.text, mode, nanoReady: this.nanoReady(),
-      localModel: this.models.quarantineLocal, cloudModel: this.models.quarantineCloud, signal,
+      localModel: this.models.quarantineLocal, cloudModel: this.models.quarantineCloud, signal, preIssues: item.preIssues,
     });
     item.q = q;
     if (q.source !== "NONE") recordModelCall(q.source, Math.min(item.text.length, MAX_INPUT_CHARS) + EXTRACTOR_SYSTEM_INSTRUCTION.length, q.record ? JSON.stringify(q.record).length : 0);

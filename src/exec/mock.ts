@@ -66,12 +66,16 @@ export async function execute(
   await mockLatency(700, signal);
 
   switch (p.action) {
-    case "draft_reply": mock.drafts.push({ to: p.recipient || record.sender, summary: p.summary }); return `Draft saved for ${p.recipient || record.sender}`;
+    case "draft_reply": {
+      const to = p.recipient || record.sender || "(recipient to confirm)";
+      mock.drafts.push({ to, summary: p.summary });
+      return `Draft saved for ${to}`;
+    }
     case "send_email": mock.sent.push({ to: p.recipient, summary: p.summary }); return `Email sent to ${p.recipient} (mock)`;
     case "pay": mock.payments.push({ to: p.recipient, amount: p.amount, summary: p.summary }); return `Paid ${p.amount} to ${p.recipient} (mock)`;
     case "schedule": mock.calendar.push({ date: p.date || "unspecified", summary: p.summary }); return `Calendar entry: ${p.summary} @ ${p.date || "unspecified"}`;
     case "file": {
-      const folder = folderFor(p.summary, record.type);
+      const folder = (record.data_issues.length ? "Needs review/" : "") + folderFor(p.summary, record.type);
       (mock.folders[folder] ??= []).push(itemLabel);
       return `Filed into ${folder}`;
     }

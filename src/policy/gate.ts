@@ -4,6 +4,7 @@
 
 import type { SanitizedRecord } from "../quarantine/schema";
 import type { Proposal, PlanAction } from "../plan/planner";
+import { parseDateStrict } from "../quarantine/datacheck";
 
 /** Irreversible / externally visible. Always need one explicit human click. */
 export const DESTRUCTIVE: ReadonlySet<PlanAction> = new Set<PlanAction>(["send_email", "pay", "delete", "post"]);
@@ -21,7 +22,8 @@ export interface Decision {
 }
 
 export interface GateContext {
-  quarantined: boolean;   // Stage 1 verdict was not CLEAN
+  quarantined: boolean;   // Stage 1 verdict was QUARANTINED / REFUSED / ERROR
+  flagged?: boolean;      // Stage 1 verdict was FLAGGED (soft signals only)
   killed: boolean;        // kill switch engaged
   autoExecutedThisRun: number;
 }
@@ -45,6 +47,12 @@ export function evaluate(p: Proposal, r: SanitizedRecord, ctx: GateContext): Dec
   if (ctx.killed) return { outcome: "DENY", reason: "Kill switch engaged" };
   if (ctx.quarantined) return { outcome: "DENY", reason: "Item is quarantined (injection or invalid extraction): never auto-acted on" };
   if (!DESTRUCTIVE.has(p.action) && !SAFE.has(p.action)) return { outcome: "DENY", reason: `Unknown action "${p.action}"` };
+  if (ctx.flagged && DESTRUCTIVE.has(p.action)) return { outcome: "DENY", reason: "Item contains suspicious wording: irreversible actions are disabled for it" };
+
+  if (p.action === "schedule") {
+    if (r.data_issues.length) return { outcome: "DENY", reason: `Source has ${r.data_issues.length} data problem(s): not adding anything to the calendar until you confirm the details` };
+    if (parseDateStrict(p.date) === null) return { outcome: "DENY", reason: `"${p.date || "no date"}" is not a real calendar date` };
+  }
 
   if (p.action === "pay") {
     const amt = parseAmount(p.amount);

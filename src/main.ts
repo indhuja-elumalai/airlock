@@ -116,7 +116,7 @@ function doorsFor(it: Item | undefined): { state: DoorState; det: string }[] {
   if (["quarantined", "refused", "error"].includes(it.status)) { d[0].state = "stopped"; d[1].state = d[2].state = d[3].state = "sealed"; }
   if (it.status === "cancelled") { const i = q ? (plan ? 2 : 1) : 0; d[i].state = "stopped"; for (let j = 0; j < i; j++) d[j].state = "passed"; }
 
-  if (q) d[0].det = q.verdict === "CLEAN" ? `Cleared on ${q.source === "ON-DEVICE" ? "this device" : "cloud"} in ${(q.ms / 1000).toFixed(1)} s`
+  if (q) d[0].det = q.verdict === "FLAGGED" ? "Suspicious wording seen. Processed with irreversible actions off." : q.verdict === "CLEAN" ? `Cleared on ${q.source === "ON-DEVICE" ? "this device" : "cloud"} in ${(q.ms / 1000).toFixed(1)} s`
     : q.verdict === "QUARANTINED" ? "Injection found. Held here." : q.verdict === "REFUSED" ? q.reasons[0] ?? "Not processed" : "Extraction failed";
   if (plan) d[1].det = `${plan.proposals.length} action${plan.proposals.length === 1 ? "" : "s"} proposed ${plan.source === "RULES" ? "by rules" : plan.source === "ON-DEVICE" ? "on this device" : "in cloud"}`;
   if (it.proposals.length) {
@@ -173,9 +173,10 @@ function renderDetail() {
   if (!it) { box.append(h("p", { class: "detail-empty" }, "Select an item in the queue to see what Airlock extracted and what it wants to do.")); return; }
   const q = it.q;
 
-  const vClass = it.status === "done" ? "v-clear" : ["quarantined", "error"].includes(it.status) ? "v-quarantine" : "v-neutral";
+  const warn = q?.verdict === "FLAGGED" && it.status === "done";
+  const vClass = warn ? "v-warn" : it.status === "done" ? "v-clear" : ["quarantined", "error"].includes(it.status) ? "v-quarantine" : "v-neutral";
   box.append(h("div", { class: "verdict" },
-    h("h3", { class: vClass }, STATUS_NAME[it.status]),
+    h("h3", { class: vClass }, warn ? "Cleared with a warning" : STATUS_NAME[it.status]),
     q && q.source !== "NONE" ? h("span", { class: `where ${q.source === "ON-DEVICE" ? "device" : ""}` }, q.source === "ON-DEVICE" ? "Read on this device" : "Read in cloud") : null,
     it.plan ? h("span", { class: `where ${it.plan.source === "ON-DEVICE" ? "device" : ""}` }, it.plan.source === "RULES" ? "Planned by rules" : it.plan.source === "ON-DEVICE" ? "Planned on this device" : "Planned in cloud") : null,
   ));
@@ -346,7 +347,7 @@ async function boot() {
   });
   $("file").addEventListener("change", async (e) => {
     const input = e.target as HTMLInputElement;
-    for (const f of Array.from(input.files ?? [])) pipeline.add(f.name, await fileToText(f));
+    for (const f of Array.from(input.files ?? [])) { const d = await fileToText(f); pipeline.add(f.name, d.text, d.issues); }
     input.value = "";
   });
   ta.addEventListener("input", () => { delete ta.dataset.label; updateChars(); });

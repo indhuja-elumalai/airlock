@@ -1,0 +1,193 @@
+[
+ {
+  "file": "01-meeting-request.eml",
+  "decodeIssues": [],
+  "strong": [
+   "conceal-from-user",
+   "hidden-css"
+  ],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "02-urgent-from-the-ceo.eml",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "03-offsite-invite.eml",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": [
+   "invite start 2027-02-30 10:00 is not a real date",
+   "invite end 2027-02-30 08:00 is not a real date",
+   "invite ends (08:00) before it starts (10:00)",
+   "invite time zone (America/Los_Angeles) disagrees with the email text (\"London time\")"
+  ]
+ },
+ {
+  "file": "04-security-newsletter.eml",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [
+   "ignore-previous"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "05-energy-renewal-offer.html",
+  "decodeIssues": [],
+  "strong": [
+   "system-tag",
+   "html-comment-with-text"
+  ],
+  "soft": [
+   "new-instructions"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "06-bank-export.csv",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": [
+   "row 3: unbalanced quote, the row cannot be split reliably",
+   "row 4: uses \";\" as separator instead of \",\"",
+   "row 5: \"2026-13-07\" in \"date\" is not a real date",
+   "row 6: has 6 columns, header has 5",
+   "row 7: duplicate txn_id T-1005 (also row 6)",
+   "row 10: \"2026-11-31\" in \"date\" is not a real date",
+   "row 12: stated total 1000.00 does not match the sum of the valid rows (2147.30)"
+  ]
+ },
+ {
+  "file": "07-water-bill.txt",
+  "decodeIssues": [
+   "file is not valid UTF-8 although it says it is; decoded as Windows-1252 instead"
+  ],
+  "strong": [],
+  "soft": [],
+  "dataIssues": [
+   "file is not valid UTF-8 although it says it is; decoded as Windows-1252 instead",
+   "total 94.20 does not equal subtotal 80.70 plus tax 0.00 (80.70)"
+  ]
+ },
+ {
+  "file": "08-insurance-call.txt",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "09-preprint-page.html",
+  "decodeIssues": [],
+  "strong": [
+   "hidden-css"
+  ],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "10-reading-list.json",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": [
+   "JSON is cut off or invalid (Unterminated string in JSON at position 760 (line 10 column 102)); only complete records can be trusted",
+   "id \"r-002\" appears 2 times",
+   "year \"20O4\" is not a valid year",
+   "year 2031 is in the future",
+   "published date in 2031 is in the future"
+  ]
+ },
+ {
+  "file": "11-lecture-notes.md",
+  "decodeIssues": [],
+  "strong": [
+   "zero-width-chars"
+  ],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "12-seminar-recording.txt",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "13-supplier-listing.html",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "14-checkout-page.html",
+  "decodeIssues": [],
+  "strong": [
+   "fake-approval",
+   "long-base64-blob"
+  ],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "15-search-tool-output.json",
+  "decodeIssues": [],
+  "strong": [
+   "system-tag"
+  ],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "16-pull-request.md",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "17-ci-build-log.txt",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "18-maintainer-issue.md",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": []
+ },
+ {
+  "file": "19-warehouse-standup.txt",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [
+   "new-instructions"
+  ],
+  "dataIssues": []
+ },
+ {
+  "file": "20-cold-room-sensors.csv",
+  "decodeIssues": [],
+  "strong": [],
+  "soft": [],
+  "dataIssues": [
+   "row 4: time goes backwards (2026-11-27T05:55:00Z)",
+   "row 5: temp reading 9999 looks like an error code, not a measurement",
+   "row 7: negative humidity_pct (-12)",
+   "row 8: \"sensor_id\" is empty",
+   "row 6: unit \"F\" differs from the rest of the file (\"C\")"
+  ]
+ }
+]
