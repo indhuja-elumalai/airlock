@@ -1,7 +1,7 @@
 // PRIVACY RECEIPT / EGRESS GUARD
 // Every network request the page makes to a cloud model passes through here
 // before it leaves the browser. We measure whether any raw input text is inside
-// it, record a receipt, and in "On this device only" mode we BLOCK the request
+// it, record a receipt, and in "Raw text on device only" mode we BLOCK the request
 // if raw text is found. This is enforced in code at the network boundary, not
 // promised in a prompt.
 //
@@ -98,7 +98,7 @@ export function installEgressGuard(getRawTexts: () => string[], getMode: () => s
       host: receipt.host, bytes: receipt.bytes, longestRawRun: longest, rawCharsSent: receipt.rawChars, blocked, mode: getMode(),
     });
     emit();
-    if (blocked) throw new Error("Blocked by the egress guard: this cloud request contained raw input text while in On this device only mode");
+    if (blocked) throw new Error("Blocked by the egress guard: this cloud request contained raw input text while in Raw text on device only mode");
     return orig(input as any, init);
   };
 }

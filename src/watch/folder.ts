@@ -281,7 +281,7 @@ export class FolderWatcher {
     const md = [
       `# Airlock digest`,
       "",
-      `Updated ${new Date().toLocaleString()}. Folder "${this.state.folderName}", mode ${this.getMode() === "strict-local" ? "On this device only" : "Cloud allowed"}.`,
+      `Updated ${new Date().toLocaleString()}. Folder "${this.state.folderName}", mode ${this.getMode() === "strict-local" ? "Raw text on device only" : "Raw text may go to cloud"}.`,
       "",
       `**${h.length} files handled, ${h.length - needYou.length} of them with zero clicks.** ${pending.length} action${pending.length === 1 ? "" : "s"} waiting for you. ${by("quarantined").length} held in quarantine. ${review.length} need review.`,
       "",

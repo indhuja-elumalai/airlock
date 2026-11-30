@@ -66,13 +66,13 @@
       <ol class="doors-row">
         <li>
           <h3>Quarantine</h3>
-          <p>Gemini Nano reads the raw text and fills a fixed form: sender, type, amounts, dates, what it asks for. A separate pattern check in code looks for planted instructions. Either one can hold the item.</p>
+          <p>Gemini Nano reads the raw text and fills a fixed form: sender, type, amounts, dates, what it asks for. A separate pattern check in code looks for planted instructions, and holds obvious attacks before any model reads them. Either one can hold the item.</p>
           <span class="runs">On your device</span>
         </li>
         <li>
           <h3>Plan</h3>
           <p>The planner sees only the form, never the text. It proposes up to three actions: file it, add a reminder, draft a reply, pay.</p>
-          <span class="runs">On device, cloud as fallback</span>
+          <span class="runs">In the cloud on the facts only, device as fallback</span>
         </li>
         <li>
           <h3>Policy</h3>
@@ -119,8 +119,8 @@ if (p.action === "pay") {
       <table>
         <thead><tr><th scope="col">What</th><th scope="col">Where it is processed</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Raw email, bill or page</th><td>Gemini Nano in your browser. With cloud allowed and no on-device model, Gemini in the cloud, and every item says so.</td></tr>
-          <tr><th scope="row">Extracted facts</th><td>On your device when possible, otherwise Gemini in the cloud. Only these short fields can travel.</td></tr>
+          <tr><th scope="row">Raw email, bill or page</th><td>Gemini Nano in your browser. Only if you choose "Raw text may go to cloud" (for browsers without an on-device model) does Gemini in the cloud read it, and every item says so.</td></tr>
+          <tr><th scope="row">Extracted facts</th><td>Planned by Gemini in the cloud for speed, from these short fields only. Every cloud request is checked before it leaves the browser, and blocked if it contains raw text.</td></tr>
           <tr><th scope="row">Your approvals</th><td>Never leave the page.</td></tr>
           <tr><th scope="row">Audit record</th><td>Stays in your browser until you export it. Raw text appears only as a hash.</td></tr>
         </tbody>

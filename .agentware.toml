@@ -1,0 +1,5 @@
+name = "Airlock"
+track = "Life Admin"
+bonuses = ["guardrails", "live-monitoring", "kill-switch", "audit-trail"]
+pitch = "An AI agent that sorts your email, bills and documents, reads hostile text only on your device with Gemini Nano, and proves none of it reaches the cloud or an action."
+live = "https://airlock-4e921.web.app/app"

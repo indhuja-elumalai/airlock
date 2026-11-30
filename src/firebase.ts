@@ -34,7 +34,7 @@ export interface Models {
   quarantineLocal: GenerativeModel;
   /** Stage 1, only when the user consents to sending raw text to the cloud. */
   quarantineCloud: GenerativeModel;
-  /** Stage 2: sees only sanitized JSON, so hybrid (on-device preferred, cloud fallback) is safe. */
+  /** Stage 2: sees only sanitized JSON, so the cloud is safe to use (cloud preferred, device fallback). */
   planner: GenerativeModel;
 }
 
@@ -90,8 +90,11 @@ export function initFirebase(): Models {
     },
   } as any);
 
+  // Stage 2 only ever sees the sanitized record, so it can use the faster cloud model
+  // without weakening privacy (the egress guard verifies every request). If the
+  // cloud is unreachable it falls back to Gemini Nano, and then to rules.
   const planner = getGenerativeModel(ai, {
-    mode: InferenceMode.PREFER_ON_DEVICE,
+    mode: (InferenceMode as any).PREFER_IN_CLOUD ?? InferenceMode.PREFER_ON_DEVICE,
     onDeviceParams: {
       createOptions: {
         expectedInputs: [{ type: "text", languages: ["en"] }],

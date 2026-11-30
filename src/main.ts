@@ -82,7 +82,7 @@ function renderModeNotes() {
     b.textContent = "Kill switch engaged. Every model call and action was stopped. Nothing runs until you re-arm.";
   } else if (strict && cap.status !== "available") {
     b.hidden = false; b.className = "banner";
-    b.textContent = "This browser has no on-device model, so items will not be processed in On this device only mode. Choose Cloud allowed to continue.";
+    b.textContent = "This browser has no on-device model, so items will not be processed in Raw text on device only mode. Choose Raw text may go to cloud to continue.";
   } else b.hidden = true;
 }
 
@@ -311,7 +311,7 @@ function renderEgress() {
   sum.className = `egress-summary ${egress.blocked ? "blocked" : leak ? "leak" : ""}`;
   sum.textContent = egress.modelRequests === 0
     ? `No cloud model requests yet. ${metrics.onDeviceCalls} model call${metrics.onDeviceCalls === 1 ? "" : "s"} ran on this device and never touched the network.`
-    : `${egress.modelRequests} cloud request${egress.modelRequests === 1 ? "" : "s"} checked before leaving the browser. Raw input text sent: ${egress.rawCharsSent.toLocaleString()} characters.${egress.blocked ? ` ${egress.blocked} blocked because they contained raw text in On this device only mode.` : ""}`;
+    : `${egress.modelRequests} cloud request${egress.modelRequests === 1 ? "" : "s"} checked before leaving the browser. Raw input text sent: ${egress.rawCharsSent.toLocaleString()} characters.${egress.blocked ? ` ${egress.blocked} blocked because they contained raw text in Raw text on device only mode.` : ""}`;
   const list = $("egressList");
   list.innerHTML = "";
   for (const r of egress.receipts.slice(0, 5)) {

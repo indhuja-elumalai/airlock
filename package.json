@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "esbuild tests/unit/all.test.ts --bundle --platform=node --format=esm --outfile=.test-build/all.mjs --log-level=warning && node .test-build/all.mjs"
   },
   "dependencies": {
     "firebase": ">=12.5.0"

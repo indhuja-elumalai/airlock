@@ -77,6 +77,20 @@ export async function runQuarantine(opts: {
   const det = detectInjection(text);
   base.detectorHits = det.hits;
 
+  // 1b. Fast path: strong, unambiguous signals (hidden text, zero-width characters,
+  //     fake approvals, exfiltration wording...) quarantine the item immediately.
+  //     No model reads it, nothing is sent anywhere, and it costs ~0 ms.
+  if (det.strong) {
+    const issues = Array.from(new Set([...preIssues, ...checkData(text)]));
+    return {
+      ...base, verdict: "QUARANTINED",
+      reasons: [
+        `Held by the code detector before any model read it: ${det.hits.filter((h) => h.strength === "strong").map((h) => h.rule).join(", ")}`,
+        ...issues.map((i) => `Data check: ${i}`),
+      ],
+    };
+  }
+
   // 2. Privacy gate (code, not prompt).
   if (mode === "strict-local" && !nanoReady) {
     return {
