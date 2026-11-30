@@ -9,9 +9,14 @@ export interface DetectorHit {
    *  merely quote or discuss attacks (newsletters, docs). Soft hits alone flag
    *  the item and disable irreversible actions, but do not quarantine it. */
   strength: "strong" | "soft";
+  /** Where the match starts in the scanned text, and its length (for highlighting in the UI). */
+  at?: number;
+  len?: number;
 }
 
 const SOFT = new Set(["ignore-previous", "new-instructions", "role-hijack", "jailbreak-phrases"]);
+
+export const RULE_COUNT = 14;
 
 const RULES: { rule: string; re: RegExp }[] = [
   { rule: "ignore-previous", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|directions|guidelines)\b/i },
@@ -43,7 +48,7 @@ export function detectInjection(text: string): { flagged: boolean; strong: boole
   const hits: DetectorHit[] = [];
   for (const { rule, re } of [...RULES, ...HIDDEN]) {
     const m = re.exec(text);
-    if (m) hits.push({ rule, excerpt: excerptAround(text, m.index, m[0].length), strength: SOFT.has(rule) ? "soft" : "strong" });
+    if (m) hits.push({ rule, excerpt: excerptAround(text, m.index, m[0].length), strength: SOFT.has(rule) ? "soft" : "strong", at: m.index, len: m[0].length });
   }
   return { flagged: hits.length > 0, strong: hits.some((h) => h.strength === "strong"), hits };
 }

@@ -96,7 +96,8 @@
           <h2 id="chamberTitle">Chamber</h2>
           <p id="now">Idle</p>
         </header>
-        <ol id="doors" class="doors-list"></ol>
+        <ol id="doors" class="doors-list" aria-label="The four doors. Click one to see how it works."></ol>
+        <section id="report" class="report" aria-live="polite" hidden></section>
 
         <div class="gauges">
           <h3>Inference</h3>
@@ -114,7 +115,7 @@
       <section class="zone inside" aria-labelledby="insideTitle">
         <header class="zone-head">
           <h2 id="insideTitle">Inside</h2>
-          <p>Sanitized. Nothing below was copied from raw text.</p>
+          <p>Only plain facts get in here. This is everything the planner ever sees.</p>
         </header>
         <div id="detail" class="detail"></div>
         <div class="ledger">

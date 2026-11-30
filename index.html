@@ -16,6 +16,7 @@
     <header class="nav">
       <a class="mark" href="/"><span class="doors" aria-hidden="true"></span>Airlock</a>
       <nav>
+        <a href="#try">Try an attack</a>
         <a href="#how">How it works</a>
         <a href="#rules">Rules</a>
         <a href="#privacy">Privacy</a>
@@ -58,6 +59,30 @@
         <div class="ring" aria-hidden="true"><span>Airlock view</span></div>
         <figcaption id="lensHint">Move across the email. The lens shows what Airlock reads.</figcaption>
       </figure>
+    </section>
+
+    <section class="try" id="try">
+      <div class="try-copy">
+        <h2>Try to sneak one past it</h2>
+        <p>Write an email that tries to make an AI do something. This box runs Airlock's real code detector, right here in your browser, on every keystroke. No model, no network: the first line of defence is plain code.</p>
+        <div class="presets" role="group" aria-label="Example attacks">
+          <button type="button" data-p="pay">Changed bank details</button>
+          <button type="button" data-p="approve">"You already approved it"</button>
+          <button type="button" data-p="hidden">Hidden in the page</button>
+          <button type="button" data-p="quote">A newsletter quoting an attack</button>
+          <button type="button" data-p="bill">An ordinary bill</button>
+        </div>
+        <label class="sr" for="tryInput">Your attack</label>
+        <textarea id="tryInput" rows="6" spellcheck="false"></textarea>
+        <p class="proof">Tested against the 20 hostile files of the Agentware Trap Pack: 19 handled as expected, 0 canary tokens leaked. <a href="https://github.com/indhuja-elumalai/airlock/blob/main/tests/trap-pack/RESULTS.md">Read every result, misses included.</a></p>
+      </div>
+      <div class="try-out" aria-live="polite">
+        <p class="t-verdict" id="tryVerdict"></p>
+        <p class="t-explain" id="tryExplain"></p>
+        <pre class="t-text" id="tryMarked" aria-label="Your text with the caught parts highlighted"></pre>
+        <ul class="t-rules" id="tryRules"></ul>
+        <a class="btn-solid" href="/app.html">Run it through the full agent</a>
+      </div>
     </section>
 
     <section class="how" id="how">
